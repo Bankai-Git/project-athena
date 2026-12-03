@@ -1,0 +1,25 @@
+# Container group "SERVER UBUNTU 2" — N.O.R.A.S. Core & Data Platform.
+# One Compose project on the single N.O.R.A.S. host. The sub-containers come
+# from the existing sub-stacks, which keep their own directories and .env files:
+#   noras-database/          PostgreSQL (Core DB) + NetBox + Loki/Fluent Bit + Oxidized
+#   noras-core/.../zabbix/   Zabbix server, frontend, Zabbix PostgreSQL
+#   noras-core/              N.O.R.A.S. Core API + Prometheus + Grafana
+#   noras-access/            Apache Guacamole: web CLI to network devices (2026-11-27)
+#
+# Create the shared networks once per host, then start from the NORAS directory:
+#   docker network create noras_observability
+#   docker network create noras_database
+#   docker network create noras_link
+#   docker compose -f server-ubuntu-2/compose.yaml up -d --build
+name: noras-server-ubuntu-2
+
+include:
+  - path: ../noras-database/compose.yaml
+    env_file: ../noras-database/.env
+  - path: ../noras-core/noras-monitoring/zabbix/compose.yaml
+    env_file: ../noras-core/noras-monitoring/zabbix/.env
+  - path: ../noras-access/compose.yaml
+    env_file: ../noras-database/.env
+  - path: ../noras-core/compose.yaml
+    # DATABASE_URL is built from the database credentials.
+    env_file: ../noras-database/.env

@@ -1,0 +1,27 @@
+.venv/
+.tools/
+.env
+.env.*
+!.env.example
+
+# NetBox secrets (netbox-docker is upstream; its env files hold our passwords)
+noras-database/netbox-docker/env/*.env
+
+# --- GitHub publish (2026-12-03): never commit secrets, state or build output ---
+*.db
+*.db-*
+id_ed25519*
+id_rsa*
+authorized_keys
+known_hosts
+*.pem
+*.key
+work/hermes-sandbox-spike/
+work/*.bin
+work/memory-guard.before-*
+work/before-zabbix8/*.bin
+noras-rs/dist/
+__pycache__/
+.pytest_cache/
+# 136 MB, over GitHub's 100 MB file limit (summary lives in Remember/defense-handbook-ocr/)
+Remember/คู่มือระบบป้องกัน.pdf

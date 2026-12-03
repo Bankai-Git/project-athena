@@ -1,0 +1,4 @@
+# NORAS runs on one host whose CPU has AVX2/BMI2/FMA (x86-64-v3), so let the compiler use them.
+# Moving to an older CPU (no AVX2)? Delete this file and rebuild.
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-cpu=x86-64-v3"]

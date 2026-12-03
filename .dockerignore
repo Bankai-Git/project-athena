@@ -1,0 +1,9 @@
+# Keep local secrets, environments, and caches out of image build contexts.
+**/.env
+**/.env.*
+!**/.env.example
+.venv/
+.tools/
+.git/
+**/__pycache__/
+Remember/

@@ -1,0 +1,130 @@
+zabbix_export:
+  version: '7.0'
+  media_types:
+    - name: 'N.O.R.A.S. Core'
+      type: WEBHOOK
+      parameters:
+        - name: noras_url
+          value: 'http://core:8000/integrations/zabbix/events'
+        - name: noras_token
+          value: '{ALERT.SENDTO}'
+        - name: event_id
+          value: '{EVENT.ID}'
+        - name: event_value
+          value: '{EVENT.VALUE}'
+        - name: event_update_status
+          value: '{EVENT.UPDATE.STATUS}'
+        - name: event_date
+          value: '{EVENT.DATE}'
+        - name: event_time
+          value: '{EVENT.TIME}'
+        - name: recovery_date
+          value: '{EVENT.RECOVERY.DATE}'
+        - name: recovery_time
+          value: '{EVENT.RECOVERY.TIME}'
+        - name: update_date
+          value: '{EVENT.UPDATE.DATE}'
+        - name: update_time
+          value: '{EVENT.UPDATE.TIME}'
+        - name: update_action
+          value: '{EVENT.UPDATE.ACTION}'
+        - name: update_message
+          value: '{EVENT.UPDATE.MESSAGE}'
+        - name: event_name
+          value: '{EVENT.NAME}'
+        - name: event_severity
+          value: '{EVENT.SEVERITY}'
+        - name: event_nseverity
+          value: '{EVENT.NSEVERITY}'
+        - name: event_opdata
+          value: '{EVENT.OPDATA}'
+        - name: event_tags_json
+          value: '{EVENT.TAGSJSON}'
+        - name: host
+          value: '{HOST.HOST}'
+        - name: host_name
+          value: '{HOST.NAME}'
+        - name: host_ip
+          value: '{HOST.IP}'
+        - name: trigger_id
+          value: '{TRIGGER.ID}'
+      script: |
+        // N.O.R.A.S. Core webhook: forwards one Zabbix alert to Core as JSON.
+        // Core stores it as a deduplicated Event (zabbix.problem / recovery / problem_update).
+        var params = JSON.parse(value);
+
+        function clean(text) {
+            // Unresolved macros arrive literally, e.g. "{EVENT.RECOVERY.DATE}".
+            if (typeof text !== 'string') {
+                return '';
+            }
+            return /^\{[A-Z0-9_.]+\}$/.test(text) ? '' : text;
+        }
+
+        var token = clean(params.noras_token);
+        if (!params.noras_url || token === '') {
+            throw 'N.O.R.A.S. webhook: noras_url and the user media "Send to" token are required.';
+        }
+
+        var tags = [];
+        try {
+            var parsed = JSON.parse(params.event_tags_json);
+            if (Array.isArray(parsed)) {
+                tags = parsed;
+            }
+        } catch (error) {
+            tags = [];
+        }
+
+        var body = {
+            event_id: params.event_id,
+            event_value: params.event_value,
+            event_update: params.event_update_status === '1',
+            event_date: params.event_date,
+            event_time: params.event_time,
+            recovery_date: clean(params.recovery_date),
+            recovery_time: clean(params.recovery_time),
+            update_date: clean(params.update_date),
+            update_time: clean(params.update_time),
+            event_name: params.event_name,
+            severity: clean(params.event_severity),
+            nseverity: parseInt(params.event_nseverity, 10) || 0,
+            opdata: clean(params.event_opdata),
+            tags: tags,
+            host: params.host,
+            host_name: clean(params.host_name),
+            host_ip: clean(params.host_ip),
+            trigger_id: clean(params.trigger_id),
+            update_action: clean(params.update_action),
+            update_message: clean(params.update_message)
+        };
+
+        var request = new HttpRequest();
+        request.addHeader('Content-Type: application/json');
+        request.addHeader('Authorization: Bearer ' + token);
+        var response = request.post(params.noras_url, JSON.stringify(body));
+        var status = request.getStatus();
+        Zabbix.log(4, '[ N.O.R.A.S. webhook ] event ' + params.event_id + ' -> HTTP ' + status);
+
+        if (status !== 200 && status !== 201) {
+            throw 'N.O.R.A.S. Core returned HTTP ' + status + ': ' + String(response).substring(0, 300);
+        }
+        return 'OK';
+      timeout: 10s
+      description: |
+        Sends Zabbix problem, recovery, and update alerts to N.O.R.A.S. Core
+        (POST /integrations/zabbix/events). Put Core's ZABBIX_WEBHOOK_TOKEN in the
+        "Send to" field of the user media that uses this media type.
+      message_templates:
+        - event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: 'Problem: {EVENT.NAME}'
+          message: '{EVENT.SEVERITY} on {HOST.NAME} at {EVENT.DATE} {EVENT.TIME}'
+        - event_source: TRIGGERS
+          operation_mode: RECOVERY
+          subject: 'Resolved: {EVENT.NAME}'
+          message: 'Resolved on {HOST.NAME} at {EVENT.RECOVERY.DATE} {EVENT.RECOVERY.TIME}'
+        - event_source: TRIGGERS
+          operation_mode: UPDATE
+          subject: 'Updated: {EVENT.NAME}'
+          message: '{USER.FULLNAME} {EVENT.UPDATE.ACTION} at {EVENT.UPDATE.DATE} {EVENT.UPDATE.TIME}'

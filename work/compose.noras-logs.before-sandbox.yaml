@@ -1,0 +1,56 @@
+services:
+  loki:
+    image: grafana/loki:3.7.8
+    container_name: noras-loki
+    command: ["-config.file=/etc/loki/config.yaml"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki/config.yaml:/etc/loki/config.yaml:ro
+      - noras_loki_data:/loki
+    networks:
+      - observability
+
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.0
+    container_name: noras-fluent-bit
+    restart: unless-stopped
+    depends_on:
+      - loki
+    ports:
+      - "${SYSLOG_BIND_ADDRESS:-127.0.0.1}:1514:1514/tcp"
+      - "${SYSLOG_BIND_ADDRESS:-127.0.0.1}:5514:5514/tcp"
+    volumes:
+      - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - noras_fluent_bit_buffer:/var/lib/fluent-bit/storage
+    networks:
+      - observability
+
+  fluent-bit-mgmt:
+    # Syslog (TCP) from the switches on the management network, 2026-11-26.
+    image: fluent/fluent-bit:5.2.0
+    container_name: noras-fluent-bit-mgmt
+    restart: unless-stopped
+    depends_on:
+      - loki
+    ports:
+      - "${SYSLOG_MGMT_ADDRESS:-127.0.0.1}:${SYSLOG_MGMT_PORT:-5515}:5514/tcp"
+    environment:
+      TOPOLOGY_EVENT_TOKEN: ${TOPOLOGY_EVENT_TOKEN:-}
+    volumes:
+      - ./fluent-bit/fluent-bit-mgmt.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - ./fluent-bit/parsers-mgmt.conf:/fluent-bit/etc/parsers-mgmt.conf:ro
+    networks:
+      - observability
+
+volumes:
+  noras_loki_data:
+    name: noras-logs_noras_loki_data
+  noras_fluent_bit_buffer:
+    name: noras-logs_noras_fluent_bit_buffer
+
+networks:
+  observability:
+    external: true
+    name: noras_observability

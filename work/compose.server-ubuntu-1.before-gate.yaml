@@ -1,0 +1,268 @@
+# Container group "SERVER UBUNTU 1" — AI & Analysis.
+# One Compose project on the single N.O.R.A.S. host; its sub-containers are
+# Ollama (local model runtime) and Hermes Agent. It reaches Container group
+# "SERVER UBUNTU 2" (N.O.R.A.S. Core) only through the internal Docker network
+# `noras_link`, which replaces the former Tailscale server-to-server link.
+#
+# Start from the NORAS directory:
+#   docker compose -f server-ubuntu-1/compose.yaml up -d
+name: noras-server-ubuntu-1
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.17
+    restart: unless-stopped
+    environment:
+      # Keep gpt-oss:20b loaded so llama.cpp's prompt cache (Hermes's ~9.7k-token
+      # system prompt) survives between requests: cold ~5 min vs warm ~40 s on CPU.
+      OLLAMA_KEEP_ALIVE: 24h
+      # Default context for requests that do not send num_ctx. Hermes Agent
+      # refuses models with less than 64,000 tokens (2026-11-30), and Hermes'
+      # model.context_length is set to the same 65536 so it compresses in time.
+      OLLAMA_CONTEXT_LENGTH: "65536"
+      # CPU threads for the llama.cpp runner (read by llama-server). The host
+      # has 2 sockets x 10 physical cores (40 hyperthreads). The default used
+      # all 40 vCPUs and ran at ~0.9 tok/s. 20 threads = one per physical core
+      # across both sockets, ~9.3 tok/s for gpt-oss:20b
+      # (benchmarked 2026-11-24).
+      LLAMA_ARG_THREADS: "20"
+      # Two request slots (2026-12-01). With one slot an alert analysis (Core's
+      # gpt-oss tool calls) queued behind or evicted Hermes' learning run: on
+      # 2026-12-01 02:10 Hermes got no token for 900 s (~44.6k-token context),
+      # was killed and had to re-read its whole prompt. Each slot keeps its own
+      # prompt cache; RAM allows it (KV of a second 65536 slot, ~64 GB free).
+      OLLAMA_NUM_PARALLEL: "2"
+    ports:
+      # Same loopback address the host systemd service used, so the host
+      # `ollama` CLI keeps working.
+      - "127.0.0.1:11434:11434"
+    volumes:
+      # Reuses the models already downloaded by the former host service.
+      - ${OLLAMA_MODELS_DIR:-/usr/share/ollama/.ollama/models}:/root/.ollama/models
+    networks:
+      - ai
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  hermes:
+    # The image pinned under Portainer before the move, plus the PostgreSQL client
+    # (hermes/Dockerfile) so the agent can query its cache and the databases.
+    build: ./hermes
+    image: noras/hermes-agent:psql
+    container_name: hermes
+    restart: unless-stopped
+    command: gateway run
+    depends_on:
+      ollama:
+        condition: service_started
+      hermes-cache-noras:
+        condition: service_healthy
+      hermes-cache-netbox:
+        condition: service_healthy
+    environment:
+      HERMES_DASHBOARD: "1"
+      # Hermes binds its API to 127.0.0.1 by default, which is unreachable from
+      # Core and from the host port mapping. Listen inside the container; the
+      # host mapping stays loopback-only and requests still need API_SERVER_KEY.
+      API_SERVER_HOST: 0.0.0.0
+      # The gateway is unattended, so the shell hooks declared in config.yaml (only
+      # memory-guard, which we ship) are accepted without the interactive first-use prompt.
+      HERMES_ACCEPT_HOOKS: "1"
+      # 2026-12-02: file tools write only in the sandbox's /workspace (the image default is
+      # /opt/data, Hermes' own data, which file tools must never write)
+      HERMES_WRITE_SAFE_ROOT: /workspace
+    ports:
+      - "127.0.0.1:8642:8642"
+      - "127.0.0.1:9119:9119"
+    volumes:
+      # Existing Hermes data and config (model.provider / base_url live here).
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}:/opt/data
+      # psql service names (noras, netbox, noras_cache, netbox_cache); generated
+      # with hermes/make-pg-service.sh because it holds the hermes password.
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/noras/pg_service.conf:/etc/postgresql-common/pg_service.conf:ro
+      # Skill "noras-data": how to read the cache, write the primaries, verify both.
+      - ./hermes/skills/noras-data:/opt/data/skills/noras/noras-data:ro
+      # Learning policy (user decision 2026-11-25): network knowledge only, no test data,
+      # >= 2 trusted sources. Enforced by the memory-guard pre_tool_call hook.
+      - ./hermes/skills/noras-learning-policy:/opt/data/skills/noras/noras-learning-policy:ro
+      - ./hermes/hooks:/opt/noras-hooks:ro
+      # 2026-12-01 (user decision): Hermes also learns how N.O.R.A.S. works, from its own
+      # documents and code, read-only (cited as noras:doc:<path> / noras:code:<path>; the guard
+      # checks the file exists here and was opened in the session). No secrets in these trees
+      # (checked 2026-12-01); .env files and ~/.config/noras-secrets are NOT mounted.
+      - ../Remember:/opt/noras/docs/Remember:ro
+      - ../docs:/opt/noras/docs/docs:ro
+      - ../noras-rs/crates:/opt/noras/code:ro
+    networks:
+      - ai
+      - noras_link
+      # FULL ACCESS (user decision 2026-11-25): primaries for writes,
+      # Loki/NetBox web on observability, NetBox PostgreSQL on its project network.
+      - database
+      - observability
+      - netbox
+      # 2026-12-02: ssh to hermes-sandbox (terminal/file/code tools run there)
+      - hermes_sandbox
+
+  # hermes-tools: fixed read-only data tools for the external-AI analysis path
+  # (user decision 2026-11-25). Core calls them over noras_link; they read only the
+  # hot-standby caches and Loki and redact secrets in code before answering. The
+  # external AI can name a tool but never send SQL or shell. No host port.
+  hermes-tools:
+    # Rust since 2026-11-30: noras-rs/crates/hermes-tools (psql + OpenSSH in the image).
+    build:
+      context: ../noras-rs
+      dockerfile: docker/hermes-tools.Dockerfile
+    image: noras/hermes-tools:rust
+    restart: unless-stopped
+    depends_on:
+      hermes-cache-noras:
+        condition: service_healthy
+      hermes-cache-netbox:
+        condition: service_healthy
+    environment:
+      HERMES_TOOLS_TOKEN: ${HERMES_TOOLS_TOKEN:?Set HERMES_TOOLS_TOKEN in server-ubuntu-1/.env}
+      LOKI_URL: http://loki:3100
+      OXIDIZED_URL: http://oxidized:8888   # device config backups, read-only (2026-11-27)
+      HERMES_TOOLS_ADMIN_TOKEN: ${HERMES_TOOLS_ADMIN_TOKEN:?Set HERMES_TOOLS_ADMIN_TOKEN in server-ubuntu-1/.env}
+    volumes:
+      # learning_record (exam + learning report): guard logs and learned network skills, read-only
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/noras/learning:/learning:ro
+      # read-write only for the admin-only delete (Core checks a Zabbix Super admin password first)
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/skills/network:/skills-network
+      # learned N.O.R.A.S. system skills (2026-12-01), same rules as network
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/skills/noras-system:/skills-noras-system
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/memories:/memories
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/noras/skill-trash:/skill-trash
+      # practical exam: the noras-exam switch account (0600, outside Dropbox and ~/.hermes)
+      - ${HOME}/.config/noras-secrets:/secrets:ro
+      - ${HERMES_DATA_DIR:-${HOME}/.hermes}/noras/pg_service.conf:/etc/postgresql-common/pg_service.conf:ro
+    ports:
+      # the switch fetches the pre-exam config here for "configure replace" (practical exam restore)
+      - "192.168.100.1:8099:8099"
+    networks:
+      - ai            # hermes-cache-noras / hermes-cache-netbox
+      - noras_link    # Core
+      - observability # Loki
+      - hermes_sandbox # practical exam CLI (/exam/cli) from hermes-sandbox
+    healthcheck:
+      test: ["CMD", "hermes-tools", "--health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Hermes cache: read-only hot standbys of the N.O.R.A.S. data stores, inside this
+  # group so Hermes reads locally. Streaming replication keeps them identical to the
+  # primaries (slots hermes_cache_noras / hermes_cache_netbox, role hermes_replicator since 2026-12-01).
+  # hermes-sandbox (2026-12-02, tasks/plan-hermes-sandbox.md): Hermes' terminal, file tools and
+  # execute_code run here over ssh (terminal.backend "ssh"), so the model's commands never see
+  # Hermes' own data (/opt/data: config, .env, state.db, skills, memories) and never reach the
+  # internet. User decisions: caches only, wiped at every restart, no internet.
+  hermes-sandbox:
+    build:
+      context: ../noras-rs
+      dockerfile: docker/hermes-sandbox.Dockerfile
+    image: noras/hermes-sandbox:latest
+    container_name: hermes-sandbox
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    cpus: 1.0
+    mem_limit: 1g
+    tmpfs:
+      - /tmp:size=64m
+      - /home/sandbox:uid=10001,gid=10001,mode=0700,size=256m
+      - /workspace:uid=10001,gid=10001,mode=0700,size=512m
+    volumes:
+      # noras-setup sandbox-keys: Hermes' public key and a pg_service.conf with the caches only
+      - ${HOME}/.config/noras-secrets/hermes-sandbox/authorized_keys:/etc/sandbox/authorized_keys:ro
+      - ${HOME}/.config/noras-secrets/hermes-sandbox/pg_service.conf:/etc/postgresql-common/pg_service.conf:ro
+      # same paths as before, so skills and prompts need no change
+      - ./hermes/skills/noras-data:/opt/data/skills/noras/noras-data:ro
+      - ../Remember:/opt/noras/docs/Remember:ro
+      - ../docs:/opt/noras/docs/docs:ro
+      - ../noras-rs/crates:/opt/noras/code:ro
+    networks:
+      - hermes_sandbox
+
+  hermes-cache-noras:
+    image: postgres:17-alpine   # must match noras-postgres' major version
+    restart: unless-stopped
+    entrypoint: ["/standby-entrypoint.sh"]
+    environment:
+      PRIMARY_HOST: noras-postgres
+      REPLICATION_SLOT: hermes_cache_noras
+      HERMES_DB_PASSWORD: ${HERMES_DB_PASSWORD:?Set HERMES_DB_PASSWORD in server-ubuntu-1/.env}
+      REPLICATION_USER: ${REPLICATION_USER:-hermes}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-}
+      PGDATA: /var/lib/postgresql/cache/pgdata
+    volumes:
+      - ./hermes-cache/standby-entrypoint.sh:/standby-entrypoint.sh:ro
+      - hermes_cache_noras:/var/lib/postgresql/cache
+    networks:
+      - ai
+      - database
+      - hermes_sandbox # read by skill noras-data from hermes-sandbox
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U hermes -d noras"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+  hermes-cache-netbox:
+    image: postgres:18-alpine   # must match netbox-db's major version
+    restart: unless-stopped
+    entrypoint: ["/standby-entrypoint.sh"]
+    environment:
+      PRIMARY_HOST: netbox-db
+      REPLICATION_SLOT: hermes_cache_netbox
+      HERMES_DB_PASSWORD: ${HERMES_DB_PASSWORD:?Set HERMES_DB_PASSWORD in server-ubuntu-1/.env}
+      REPLICATION_USER: ${REPLICATION_USER:-hermes}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-}
+      PGDATA: /var/lib/postgresql/cache/pgdata
+    volumes:
+      - ./hermes-cache/standby-entrypoint.sh:/standby-entrypoint.sh:ro
+      - hermes_cache_netbox:/var/lib/postgresql/cache
+    networks:
+      - ai
+      - netbox
+      - hermes_sandbox # read by skill noras-data from hermes-sandbox
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U hermes -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+networks:
+  ai:
+    name: noras_ai
+  # 2026-12-02 (user decision "sandbox ไม่ต้องออก internet"): internal, so nothing on it reaches
+  # the internet; only hermes, the caches, hermes-tools and Loki join it.
+  hermes_sandbox:
+    name: noras_hermes_sandbox
+    internal: true
+  noras_link:
+    external: true
+    name: noras_link
+  database:
+    external: true
+    name: noras_database
+  observability:
+    external: true
+    name: noras_observability
+  # NetBox's own network (netbox-db, redis) inside Container group SERVER UBUNTU 2.
+  netbox:
+    external: true
+    name: noras-server-ubuntu-2_default
+
+volumes:
+  hermes_cache_noras:
+  hermes_cache_netbox:

@@ -1,0 +1,68 @@
+include:
+  - path: netbox-docker/docker-compose.yml
+  - path: noras-logs/compose.yaml
+  - path: oxidized/compose.yaml
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: noras-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Set POSTGRES_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: noras
+      NORAS_DB_USER: ${NORAS_DB_USER:?Set NORAS_DB_USER in .env}
+      NORAS_DB_PASSWORD: ${NORAS_DB_PASSWORD:?Set NORAS_DB_PASSWORD in .env}
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:?Set GRAFANA_DB_USER in .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Set GRAFANA_DB_PASSWORD in .env}
+      ZABBIX_DB_USER: ${ZABBIX_DB_USER:-zabbix}
+      ZABBIX_DB_PASSWORD: ${ZABBIX_DB_PASSWORD:?Set ZABBIX_DB_PASSWORD in .env}
+      ZABBIX_MONITOR_DB_PASSWORD: ${ZABBIX_MONITOR_DB_PASSWORD:?Set ZABBIX_MONITOR_DB_PASSWORD in .env}
+      HERMES_DB_PASSWORD: ${HERMES_DB_PASSWORD:?Set HERMES_DB_PASSWORD in .env}
+      GUACAMOLE_DB_PASSWORD: ${GUACAMOLE_DB_PASSWORD:?Set GUACAMOLE_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - noras_postgres_data:/var/lib/postgresql/data
+      - ./init/01-create-app-role.sql:/docker-entrypoint-initdb.d/01-create-app-role.sql:ro
+      - ./init/02-create-grafana-reader.sql:/docker-entrypoint-initdb.d/02-create-grafana-reader.sql:ro
+      - ./init/03-create-zabbix-role.sql:/docker-entrypoint-initdb.d/03-create-zabbix-role.sql:ro
+      - ./init/04-create-zabbix-monitor-role.sql:/docker-entrypoint-initdb.d/04-create-zabbix-monitor-role.sql:ro
+      - ./init/05-create-hermes-role.sh:/docker-entrypoint-initdb.d/05-create-hermes-role.sh:ro
+      - ./init/06-create-guacamole-role.sql:/docker-entrypoint-initdb.d/06-create-guacamole-role.sql:ro
+      - ./init/07-create-learning-schema.sql:/docker-entrypoint-initdb.d/07-create-learning-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d noras"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      # Joined by Core (schema public, read-write), Zabbix server/web (role
+      # zabbix, schema zabbix only), and Grafana (read-only). Not on
+      # noras_observability, so other monitoring services cannot reach it.
+      - database
+
+  adminer:
+    # Web server for the N.O.R.A.S. data stores (browse/query PostgreSQL).
+    # Each Zabbix host in NORAS/Data stores links here with its own server/db
+    # prefilled; the password is always typed at login (never in the URL).
+    image: adminer:5.5.1
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+      ADMINER_DESIGN: pepa-linen
+    ports:
+      - "127.0.0.1:8081:8080"
+    networks:
+      - database   # N.O.R.A.S. PostgreSQL
+      - default    # NetBox PostgreSQL (netbox-db)
+
+volumes:
+  noras_postgres_data:
+    name: noras-database_noras_postgres_data
+
+networks:
+  database:
+    external: true
+    name: noras_database

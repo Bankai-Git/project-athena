@@ -1,0 +1,616 @@
+{
+  "workflow_id": "norasStructure01",
+  "webhook_path": "noras-structure",
+  "inventory_url": "http://n8n-inventory:8080/inventory",
+  "inventory_node": "อ่านโครงสร้างจาก Docker",
+  "webhook_node": "เปิดหน้าโครงสร้าง",
+  "projects": {
+    "noras-server-ubuntu-2": {
+      "title": "กลุ่ม SERVER UBUNTU 2 — Core และแพลตฟอร์มข้อมูล",
+      "color": "#0071e3"
+    },
+    "noras-server-ubuntu-1": {
+      "title": "กลุ่ม SERVER UBUNTU 1 — AI และการวิเคราะห์",
+      "color": "#5856d6"
+    },
+    "noras-n8n": {
+      "title": "n8n — workflow อัตโนมัติ",
+      "color": "#af52de"
+    }
+  },
+  "services": {
+    "zabbix-server": "Zabbix Server 8.0: ดึงข้อมูล SNMPv3 + CDP/LLDP, trigger และแจ้งเตือนผ่านบอท Discord",
+    "zabbix-web": "หน้าเว็บ Zabbix 8.0 คอนโซลจัดการหลัก (แผนที่ Local network)",
+    "zabbix-agent2": "Zabbix agent ตรวจฐานข้อมูล PostgreSQL และ Redis",
+    "grafana": "แดชบอร์ด Grafana ใช้คู่กับ Zabbix",
+    "prometheus": "เก็บ metric ของบริการ",
+    "loki": "คลังเก็บ log ดิบ",
+    "fluent-bit": "รับ Syslog แล้วส่งเข้า Loki",
+    "fluent-bit-mgmt": "รับ Syslog (TCP 5514) จากสวิตช์ ส่งเข้า Loki และแจ้ง Core เมื่อลิงก์ขึ้น/ลง",
+    "core": "N.O.R.A.S. Core (Rust): API, รับ webhook, คิววิเคราะห์, สรุปรายวัน, วาดแผนที่ topology / Downlink / อุปกรณ์ใหม่ใน Zabbix",
+    "discord-bot": "บอท Discord “N.O.R.A.S. AI” คุยกับ AI ใน #noras-chat",
+    "postgres": "ฐานข้อมูลหลัก N.O.R.A.S. (Core + schema zabbix)",
+    "adminer": "หน้าเว็บจัดการฐานข้อมูล",
+    "oxidized": "สำรองค่าคอนฟิกอุปกรณ์เครือข่าย",
+    "netbox": "NetBox ทะเบียนอุปกรณ์ (หน้าเว็บ)",
+    "netbox-worker": "ตัวประมวลผลงานเบื้องหลังของ NetBox",
+    "netbox-db": "ฐานข้อมูล PostgreSQL ของ NetBox",
+    "redis": "คิวงานของ NetBox (Valkey)",
+    "redis-cache": "แคชของ NetBox (Valkey)",
+    "guacamole": "Apache Guacamole: Web CLI เข้าอุปกรณ์ผ่าน SSH บันทึกทุก session (ไม่เก็บรหัสผ่าน)",
+    "guacd": "guacd ตัวกลางเชื่อมต่อ SSH ไปยังอุปกรณ์เครือข่าย",
+    "hermes": "Hermes Agent ตรวจทาน/วิเคราะห์ alert และเรียนรู้ช่วงกลางคืน (sub-agent ใช้ Typhoon เฉพาะ web)",
+    "ollama": "รันโมเดล AI ในเครื่อง gpt-oss:20b: Hermes ใช้ และ Core ใช้เลือกเครื่องมืออ่านข้อมูล",
+    "hermes-tools": "เครื่องมืออ่านข้อมูลแบบอ่านอย่างเดียว + ปิดบังข้อมูลลับ",
+    "hermes-cache-noras": "สำเนาอ่านอย่างเดียวของ noras-postgres",
+    "hermes-cache-netbox": "สำเนาอ่านอย่างเดียวของ netbox-db",
+    "n8n": "n8n ระบบ workflow อัตโนมัติ (สร้างหน้านี้)",
+    "n8n-inventory": "อ่านโครงสร้างจริงจาก Docker แบบอ่านอย่างเดียว"
+  },
+  "outside": {
+    "typhoon": [
+      "Typhoon API",
+      "AI ภายนอก เขียนผลวิเคราะห์ภาษาไทย (ส่งเฉพาะข้อมูลที่ปิดบังแล้ว)"
+    ],
+    "discord": [
+      "Discord",
+      "บอท N.O.R.A.S. AI: แจ้งผู้ดูแลใน #noras-notification และคุยกับ AI ใน #noras-chat"
+    ],
+    "host-agent": [
+      "เครื่อง NORAS (host)",
+      "Zabbix agent 2 ตรวจเครื่องจริง (host.docker.internal:10050) · lldpd + DHCP/NAT บน eno49 แจ้ง Core เมื่อสาย Downlink ย้ายหรือมีอุปกรณ์ใหม่"
+    ],
+    "switch": [
+      "SW-2960S-01 · Cisco WS-C2960S",
+      "สวิตช์หลัก 192.168.100.2 ต่อกับเครื่อง NORAS ทาง Downlink eno49 ⇄ Gi2/0/1 (VLAN 1); อุปกรณ์ได้ IP จาก DHCP ของเครื่อง NORAS"
+    ]
+  },
+  "categories": [
+    {
+      "key": "ext-svc",
+      "project": "__ext",
+      "col": 0,
+      "title": "บริการภายนอก (อินเทอร์เน็ต)",
+      "items": [
+        "ext:typhoon",
+        "ext:discord"
+      ]
+    },
+    {
+      "key": "ext-host",
+      "project": "__ext",
+      "col": 0,
+      "title": "บนเครื่อง host",
+      "items": [
+        "ext:host-agent"
+      ]
+    },
+    {
+      "key": "ext-net",
+      "project": "__ext",
+      "col": 0,
+      "title": "อุปกรณ์เครือข่าย",
+      "items": [
+        "ext:switch"
+      ]
+    },
+    {
+      "key": "alert",
+      "project": "noras-server-ubuntu-2",
+      "col": 0,
+      "title": "รับเหตุการณ์และแจ้งเตือน",
+      "items": [
+        "core",
+        "discord-bot"
+      ]
+    },
+    {
+      "key": "zabbix",
+      "project": "noras-server-ubuntu-2",
+      "col": 0,
+      "title": "Zabbix (เฝ้าระวังหลัก)",
+      "items": [
+        "zabbix-server",
+        "zabbix-web",
+        "zabbix-agent2"
+      ]
+    },
+    {
+      "key": "db",
+      "project": "noras-server-ubuntu-2",
+      "col": 1,
+      "title": "ฐานข้อมูล N.O.R.A.S.",
+      "items": [
+        "postgres",
+        "adminer"
+      ]
+    },
+    {
+      "key": "metrics",
+      "project": "noras-server-ubuntu-2",
+      "col": 1,
+      "title": "Metric และแดชบอร์ด",
+      "items": [
+        "prometheus",
+        "grafana"
+      ]
+    },
+    {
+      "key": "backup",
+      "project": "noras-server-ubuntu-2",
+      "col": 1,
+      "title": "สำรองคอนฟิกอุปกรณ์",
+      "items": [
+        "oxidized"
+      ]
+    },
+    {
+      "key": "netbox",
+      "project": "noras-server-ubuntu-2",
+      "col": 2,
+      "title": "NetBox ทะเบียนอุปกรณ์",
+      "items": [
+        "netbox",
+        "netbox-worker",
+        "netbox-db",
+        "redis",
+        "redis-cache"
+      ]
+    },
+    {
+      "key": "logs",
+      "project": "noras-server-ubuntu-2",
+      "col": 3,
+      "title": "Log",
+      "items": [
+        "fluent-bit",
+        "fluent-bit-mgmt",
+        "loki"
+      ]
+    },
+    {
+      "key": "access",
+      "project": "noras-server-ubuntu-2",
+      "col": 3,
+      "title": "เข้าถึงอุปกรณ์ (Web CLI)",
+      "items": [
+        "guacamole",
+        "guacd"
+      ]
+    },
+    {
+      "key": "ai",
+      "project": "noras-server-ubuntu-1",
+      "col": 0,
+      "title": "AI วิเคราะห์",
+      "items": [
+        "hermes",
+        "hermes-tools",
+        "ollama"
+      ]
+    },
+    {
+      "key": "cache",
+      "project": "noras-server-ubuntu-1",
+      "col": 1,
+      "title": "แคชฐานข้อมูลของ Hermes",
+      "items": [
+        "hermes-cache-noras",
+        "hermes-cache-netbox"
+      ]
+    },
+    {
+      "key": "n8n",
+      "project": "noras-n8n",
+      "col": 0,
+      "title": "ผังโครงสร้าง",
+      "items": [
+        "n8n",
+        "n8n-inventory"
+      ]
+    }
+  ],
+  "edges": [
+    [
+      "zabbix-server",
+      "core",
+      "1 webhook",
+      "flow"
+    ],
+    [
+      "core",
+      "hermes-tools",
+      "2 เก็บ+ปิดบังข้อมูล",
+      "flow"
+    ],
+    [
+      "core",
+      "hermes",
+      "2 ตรวจทาน",
+      "flow"
+    ],
+    [
+      "core",
+      "ext:typhoon",
+      "3 เขียนผลภาษาไทย",
+      "flow"
+    ],
+    [
+      "core",
+      "zabbix-web",
+      "4 บันทึกผลใน Zabbix",
+      "flow"
+    ],
+    [
+      "zabbix-server",
+      "ext:discord",
+      "5 แจ้งผู้ดูแล (บอท)",
+      "flow"
+    ],
+    [
+      "core",
+      "postgres",
+      "",
+      "data"
+    ],
+    [
+      "zabbix-server",
+      "postgres",
+      "schema zabbix",
+      "data"
+    ],
+    [
+      "zabbix-web",
+      "postgres",
+      "",
+      "data"
+    ],
+    [
+      "grafana",
+      "postgres",
+      "อ่านอย่างเดียว",
+      "data"
+    ],
+    [
+      "discord-bot",
+      "postgres",
+      "",
+      "data"
+    ],
+    [
+      "discord-bot",
+      "ext:discord",
+      "แชต",
+      "data"
+    ],
+    [
+      "discord-bot",
+      "ext:typhoon",
+      "AI แชต",
+      "data"
+    ],
+    [
+      "adminer",
+      "postgres",
+      "",
+      "data"
+    ],
+    [
+      "adminer",
+      "netbox-db",
+      "",
+      "data"
+    ],
+    [
+      "netbox",
+      "netbox-db",
+      "",
+      "data"
+    ],
+    [
+      "netbox",
+      "redis",
+      "",
+      "data"
+    ],
+    [
+      "netbox",
+      "redis-cache",
+      "",
+      "data"
+    ],
+    [
+      "netbox-worker",
+      "netbox-db",
+      "",
+      "data"
+    ],
+    [
+      "netbox-worker",
+      "redis",
+      "",
+      "data"
+    ],
+    [
+      "fluent-bit",
+      "loki",
+      "log",
+      "data"
+    ],
+    [
+      "fluent-bit-mgmt",
+      "loki",
+      "log สวิตช์",
+      "data"
+    ],
+    [
+      "fluent-bit-mgmt",
+      "core",
+      "เหตุการณ์ลิงก์/syslog",
+      "data"
+    ],
+    [
+      "grafana",
+      "loki",
+      "",
+      "data"
+    ],
+    [
+      "grafana",
+      "prometheus",
+      "",
+      "data"
+    ],
+    [
+      "hermes",
+      "ollama",
+      "gpt-oss",
+      "data"
+    ],
+    [
+      "hermes",
+      "hermes-cache-noras",
+      "อ่าน",
+      "data"
+    ],
+    [
+      "hermes",
+      "hermes-cache-netbox",
+      "อ่าน",
+      "data"
+    ],
+    [
+      "hermes",
+      "postgres",
+      "เขียน",
+      "data"
+    ],
+    [
+      "hermes-tools",
+      "hermes-cache-noras",
+      "",
+      "data"
+    ],
+    [
+      "hermes-tools",
+      "hermes-cache-netbox",
+      "",
+      "data"
+    ],
+    [
+      "hermes-tools",
+      "loki",
+      "",
+      "data"
+    ],
+    [
+      "n8n",
+      "n8n-inventory",
+      "อ่านโครงสร้าง",
+      "data"
+    ],
+    [
+      "guacamole",
+      "guacd",
+      "SSH",
+      "data"
+    ],
+    [
+      "guacamole",
+      "postgres",
+      "schema guacamole",
+      "data"
+    ],
+    [
+      "postgres",
+      "hermes-cache-noras",
+      "replication",
+      "repl"
+    ],
+    [
+      "netbox-db",
+      "hermes-cache-netbox",
+      "replication",
+      "repl"
+    ],
+    [
+      "zabbix-server",
+      "zabbix-agent2",
+      "",
+      "mon"
+    ],
+    [
+      "zabbix-agent2",
+      "postgres",
+      "",
+      "mon"
+    ],
+    [
+      "zabbix-agent2",
+      "netbox-db",
+      "",
+      "mon"
+    ],
+    [
+      "zabbix-agent2",
+      "redis",
+      "",
+      "mon"
+    ],
+    [
+      "zabbix-server",
+      "ext:host-agent",
+      "agent",
+      "mon"
+    ],
+    [
+      "zabbix-server",
+      "hermes",
+      "ตรวจ HTTP",
+      "mon"
+    ],
+    [
+      "zabbix-server",
+      "guacamole",
+      "ตรวจ HTTP",
+      "mon"
+    ],
+    [
+      "prometheus",
+      "loki",
+      "scrape",
+      "mon"
+    ],
+    [
+      "prometheus",
+      "fluent-bit",
+      "scrape",
+      "mon"
+    ],
+    [
+      "n8n",
+      "core",
+      "ตรวจ",
+      "probe"
+    ],
+    [
+      "n8n",
+      "hermes",
+      "ตรวจ",
+      "probe"
+    ],
+    [
+      "n8n",
+      "hermes-tools",
+      "ตรวจ",
+      "probe"
+    ],
+    [
+      "core",
+      "ollama",
+      "2 GPT เลือกเครื่องมือ",
+      "flow"
+    ],
+    [
+      "hermes",
+      "ext:typhoon",
+      "sub-agent (web)",
+      "data"
+    ],
+    [
+      "core",
+      "netbox",
+      "",
+      "data"
+    ],
+    [
+      "ext:switch",
+      "fluent-bit-mgmt",
+      "syslog TCP",
+      "data"
+    ],
+    [
+      "oxidized",
+      "ext:switch",
+      "ดึงคอนฟิก",
+      "data"
+    ],
+    [
+      "guacd",
+      "ext:switch",
+      "SSH",
+      "data"
+    ],
+    [
+      "ext:host-agent",
+      "core",
+      "Downlink LLDP / อุปกรณ์ใหม่",
+      "data"
+    ],
+    [
+      "zabbix-server",
+      "ext:switch",
+      "SNMPv3",
+      "mon"
+    ]
+  ],
+  "flow": [
+    "Zabbix พบปัญหาแล้วส่ง webhook ถึง Core",
+    "ระดับ Warning ขึ้นไป (และระบุไม่ได้): hermes-tools เก็บและปิดบังข้อมูล แล้ว Hermes ตรวจทาน",
+    "GPT ในเครื่อง (Ollama) เลือกเครื่องมืออ่านข้อมูลเพิ่ม (สูงสุด 6 ครั้ง สคริปต์ตรวจผล) แล้ว Typhoon เขียนผลภาษาไทย ถ้าล้มเหลว Hermes วิเคราะห์เองในเครื่อง",
+    "Core เก็บผลใน alert_analyses และบันทึกลงปัญหาใน Zabbix",
+    "Zabbix แจ้งผู้ดูแลผ่านบอท Discord “N.O.R.A.S. AI”"
+  ],
+  "probes": [
+    [
+      "hermes",
+      "ตรวจ · Hermes",
+      "http://hermes:8642/health"
+    ],
+    [
+      "hermes-tools",
+      "ตรวจ · hermes-tools",
+      "http://hermes-tools:8650/health"
+    ],
+    [
+      "core",
+      "ตรวจ · Core",
+      "http://core:8000/health"
+    ],
+    [
+      "zabbix-web",
+      "ตรวจ · Zabbix web",
+      "http://zabbix-web:8080/"
+    ],
+    [
+      "netbox",
+      "ตรวจ · NetBox",
+      "http://netbox:8080/login/"
+    ],
+    [
+      "loki",
+      "ตรวจ · Loki",
+      "http://loki:3100/ready"
+    ],
+    [
+      "fluent-bit",
+      "ตรวจ · Fluent Bit",
+      "http://fluent-bit:2020/"
+    ],
+    [
+      "prometheus",
+      "ตรวจ · Prometheus",
+      "http://prometheus:9090/-/healthy"
+    ],
+    [
+      "grafana",
+      "ตรวจ · Grafana",
+      "http://grafana:3000/api/health"
+    ],
+    [
+      "oxidized",
+      "ตรวจ · Oxidized",
+      "http://oxidized:8888/"
+    ]
+  ]
+}

@@ -1,0 +1,1 @@
+{"permission_denied": false, "shape": {"events": "list[rows]", "proposals": "list[empty]", "skills": {"cisco-2960s-logging-troubleshooting": "dict"}}}

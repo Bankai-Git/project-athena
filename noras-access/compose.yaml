@@ -1,0 +1,51 @@
+# noras-access (2026-11-27, user decision): Apache Guacamole, the web CLI to network devices.
+# In Zabbix: click a device on the map -> NORAS -> Open CLI -> Core /cli/<host> redirects here.
+#   guacd      opens SSH to the device (libssh2 1.11: also the 2960S's legacy kex/ciphers);
+#              its traffic leaves through the host, so the switch sees 192.168.100.1 (ACL NORAS-MGMT)
+#   guacamole  web UI on 127.0.0.1:8095/guacamole; data in schema guacamole of database noras
+#              (role guacamole, like Zabbix); recordings of every session in volume
+#              noras-access_recordings (typescript = everything typed and shown)
+# Device passwords are never stored: the terminal asks for them at each login. Every config
+# change made here also logs %SYS-5-CONFIG_I, so Oxidized backs the device up at once.
+services:
+  guacd:
+    image: guacamole/guacd:1.5.5
+    container_name: noras-guacd
+    restart: unless-stopped
+    volumes:
+      - recordings:/var/lib/guacamole/recordings
+    networks:
+      - access
+
+  guacamole:
+    image: guacamole/guacamole:1.5.5
+    container_name: noras-guacamole
+    restart: unless-stopped
+    depends_on:
+      - guacd
+    environment:
+      GUACD_HOSTNAME: noras-guacd
+      POSTGRESQL_HOSTNAME: noras-postgres
+      POSTGRESQL_DATABASE: noras
+      POSTGRESQL_USER: guacamole
+      POSTGRESQL_PASSWORD: ${GUACAMOLE_DB_PASSWORD:?Set GUACAMOLE_DB_PASSWORD in noras-database/.env}
+      POSTGRESQL_AUTO_CREATE_ACCOUNTS: "false"
+      RECORDING_SEARCH_PATH: /var/lib/guacamole/recordings
+    ports:
+      - "127.0.0.1:8095:8080"
+    volumes:
+      - recordings:/var/lib/guacamole/recordings:ro
+    networks:
+      - access
+      - database
+
+volumes:
+  recordings:
+    name: noras-access_recordings
+
+networks:
+  access:
+    name: noras_access
+  database:
+    name: noras_database
+    external: true

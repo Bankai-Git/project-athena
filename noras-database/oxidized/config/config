@@ -1,0 +1,29 @@
+---
+username: unused
+password: unused
+model: ios
+interval: 3600
+use_syslog: false
+debug: false
+threads: 2
+timeout: 20
+retries: 1
+rest: 0.0.0.0:8888
+input:
+  default: ssh
+output:
+  default: git
+  git:
+    user: N.O.R.A.S.
+    email: noras@example.invalid
+    repo: /home/oxidized/.config/oxidized/data/configs.git
+source:
+  default: csv
+  csv:
+    file: /home/oxidized/.config/oxidized/router.db
+    delimiter: !ruby/regexp /:/
+    map:
+      name: 0
+      model: 1
+      username: 2
+      password: 3

@@ -1,0 +1,27 @@
+# sshd for hermes-sandbox, running as the unprivileged user "sandbox" (only that user can log in).
+Port 2222
+HostKey /etc/sandbox/ssh/ssh_host_ed25519_key
+PidFile /tmp/sshd.pid
+# the public key of Hermes' client key, mounted read-only (noras-setup sandbox-keys)
+AuthorizedKeysFile /etc/sandbox/authorized_keys
+AllowUsers sandbox
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PermitRootLogin no
+# no tunnels: the sandbox must not become a way around its network
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+GatewayPorts no
+PermitTunnel no
+X11Forwarding no
+AllowAgentForwarding no
+PermitUserEnvironment no
+# Hermes multiplexes one connection (ControlMaster, ControlPersist=300)
+MaxSessions 20
+ClientAliveInterval 30
+ClientAliveCountMax 4
+LogLevel INFO
+# scp (SFTP protocol since OpenSSH 9) for Hermes single-file uploads
+Subsystem sftp internal-sftp

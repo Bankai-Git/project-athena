@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: noras-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Set POSTGRES_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: noras
+      NORAS_DB_USER: ${NORAS_DB_USER:?Set NORAS_DB_USER in .env}
+      NORAS_DB_PASSWORD: ${NORAS_DB_PASSWORD:?Set NORAS_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - noras_postgres_data:/var/lib/postgresql/data
+      - ./init/01-create-app-role.sql:/docker-entrypoint-initdb.d/01-create-app-role.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d noras"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  noras_postgres_data:

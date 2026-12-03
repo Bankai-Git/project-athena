@@ -1,0 +1,1 @@
+{"permission_denied": false, "shape": {"host": "list[rows]", "interfaces": "list[rows]", "items": "list[rows]", "last_config_change": {"at": "str", "by": "str", "what": "str"}, "logs": {"note": "str"}, "netbox": "list[rows]", "open_problems": "list[empty]", "recent_events": "list[rows]"}}

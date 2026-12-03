@@ -1,0 +1,82 @@
+# Zabbix 7.0 LTS: SNMP device polling, triggers, and webhook alerts to Core.
+# Since 2026-11-24 Zabbix has no database of its own: it stores everything in the
+# N.O.R.A.S. PostgreSQL (`noras-postgres`, database `noras`, schema `zabbix`) as
+# role `zabbix`, which owns only that schema. The role and schema are created by
+# noras-database/init/03-create-zabbix-role.sql.
+services:
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-8.0.0
+    restart: unless-stopped
+    environment:
+      DB_SERVER_HOST: postgres
+      POSTGRES_DB: noras
+      DB_SERVER_SCHEMA: zabbix
+      POSTGRES_USER: ${ZABBIX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:?Set ZABBIX_DB_PASSWORD in noras-core/noras-monitoring/zabbix/.env}
+      # Alert date/time macros carry no offset; Core's ZABBIX_TIMEZONE must match.
+      TZ: ${ZABBIX_TIMEZONE:-Asia/Bangkok}
+      # Transport policy: SNMP + TCP only. ICMP pingers and SNMP trap
+      # processing stay off; webhook alerts go to Core over HTTP.
+      ZBX_STARTPINGERS: "0"
+      ZBX_ENABLE_SNMP_TRAPS: "false"
+    networks:
+      - zabbix-internal
+      # Reaches Core (http://core:8000) for webhooks; egress to devices on UDP/161.
+      - observability
+      # Direct access to N.O.R.A.S. PostgreSQL (schema zabbix).
+      - database
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-8.0.0
+    restart: unless-stopped
+    depends_on:
+      zabbix-server:
+        condition: service_started
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_SERVER_NAME: N.O.R.A.S. Zabbix
+      DB_SERVER_HOST: postgres
+      POSTGRES_DB: noras
+      DB_SERVER_SCHEMA: zabbix
+      POSTGRES_USER: ${ZABBIX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:?Set ZABBIX_DB_PASSWORD in noras-core/noras-monitoring/zabbix/.env}
+      PHP_TZ: ${ZABBIX_TIMEZONE:-Asia/Bangkok}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - zabbix-internal
+      # Grafana reads the API at http://zabbix-web:8080/api_jsonrpc.php.
+      - observability
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/ping || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  zabbix-agent2:
+    # Database/service monitoring agent inside SERVER UBUNTU 2. Zabbix server
+    # polls it (passive) at zabbix-agent2:10050; it reaches N.O.R.A.S.
+    # PostgreSQL (noras_database) and NetBox PostgreSQL/Redis (project default
+    # network) with least-privilege monitoring accounts.
+    image: zabbix/zabbix-agent2:alpine-8.0.0
+    restart: unless-stopped
+    environment:
+      ZBX_HOSTNAME: noras-db-agent
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_ACTIVE_ALLOW: "false"
+    networks:
+      - zabbix-internal
+      - database
+      - default
+
+networks:
+  zabbix-internal:
+    internal: true
+  observability:
+    external: true
+    name: noras_observability
+  database:
+    external: true
+    name: noras_database

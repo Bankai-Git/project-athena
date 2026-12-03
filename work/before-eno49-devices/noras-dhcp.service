@@ -1,0 +1,13 @@
+[Unit]
+Description=N.O.R.A.S. device network DHCP (eno50 only)
+After=network-online.target NetworkManager.service
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/bin/mkdir -p /var/lib/noras-devices
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/etc/noras/dnsmasq-devices.conf --pid-file=/run/noras-dnsmasq.pid
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

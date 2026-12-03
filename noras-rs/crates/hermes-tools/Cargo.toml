@@ -1,0 +1,21 @@
+[package]
+name = "hermes-tools"
+description = "Fixed, read-only data tools for alert analysis, learning records and the guarded practical exam"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mimalloc = { workspace = true }
+noras-common.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+url.workspace = true
+tokio.workspace = true
+axum.workspace = true
+reqwest.workspace = true
+tempfile = "3"

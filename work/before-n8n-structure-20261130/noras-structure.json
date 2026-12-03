@@ -1,0 +1,566 @@
+{
+  "id": "norasStructure01",
+  "name": "N.O.R.A.S. · โครงสร้างโปรเจค",
+  "nodes": [
+    {
+      "id": "4aadd2a3-7cfb-4b03-ae6b-3d041d4e2cc3",
+      "name": "กลุ่ม · อ่านโครงสร้างจริง",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        80
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 520,
+        "height": 420,
+        "content": "## อ่านโครงสร้างจริง\nเปิดหน้า → อ่านทุก container ของ N.O.R.A.S. จาก Docker ผ่าน `n8n-inventory` (อ่านอย่างเดียว: สถานะ, health, เครือข่าย, พอร์ต) และตรวจ Typhoon, Discord, Zabbix agent บนเครื่อง\n\ncontainer ใหม่จะขึ้นในผังเองอัตโนมัติ"
+      }
+    },
+    {
+      "id": "acbcf869-6f7e-4872-af89-1f069140b582",
+      "name": "กลุ่ม · SERVER UBUNTU 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        80
+      ],
+      "parameters": {
+        "color": 6,
+        "width": 520,
+        "height": 420,
+        "content": "## กลุ่ม SERVER UBUNTU 1\n**AI และการวิเคราะห์** · `noras-server-ubuntu-1`\n\nollama · hermes · hermes-tools · hermes-cache-noras · hermes-cache-netbox\n\nn8n ตรวจ Hermes และ hermes-tools ทาง HTTP ส่วนตัวอื่นอ่านสถานะจาก Docker"
+      }
+    },
+    {
+      "id": "5a9f1200-03e9-47d9-9778-65b45fd96d49",
+      "name": "กลุ่ม · SERVER UBUNTU 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        80
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 1800,
+        "height": 420,
+        "content": "## กลุ่ม SERVER UBUNTU 2\n**Core และแพลตฟอร์มข้อมูล** · `noras-server-ubuntu-2`\n\ncore · discord-bot · zabbix-server/web/agent2 · postgres · adminer · netbox (+worker, db, redis, redis-cache) · loki · fluent-bit · fluent-bit-mgmt · oxidized · prometheus · grafana"
+      }
+    },
+    {
+      "id": "67f24bd4-6e47-4d57-a64f-3c137e8a47de",
+      "name": "กลุ่ม · สร้างหน้าผัง",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        80
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 520,
+        "height": 420,
+        "content": "## สร้างหน้าผัง (ภาษาไทย)\nรวมข้อมูลจริงกับคำอธิบาย แล้วตอบกลับเป็นหน้าเว็บ\n\nเปิด: http://localhost:5678/webhook/noras-structure\n(ตาราง: `?view=table` · JSON สถานะ: `?view=status`)\n\nแก้ได้ที่ `n8n/workflows/structure-data.json` และ `structure-page.js` (สร้างด้วย n8n-build)"
+      }
+    },
+    {
+      "id": "8bb5a8d7-9249-4199-ac94-5d860e57b960",
+      "name": "เปิดหน้าโครงสร้าง",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -20,
+        300
+      ],
+      "webhookId": "5d1f6c1e-6f43-4f1b-9a51-6e6f72617301",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "noras-structure",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "62a8c7e4-bc41-4d29-aed4-e7432d129048",
+      "name": "อ่านโครงสร้างจาก Docker",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://n8n-inventory:8080/inventory",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "e28aa7d1-20e1-4ee3-895d-7ac2fc29e27a",
+      "name": "ตรวจ · Hermes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://hermes:8642/health",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "363ec1a0-46b2-4d71-8774-1c3af0dfd034",
+      "name": "ตรวจ · hermes-tools",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://hermes-tools:8650/health",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "638effd9-2a53-45d9-a18c-a0ec5bba332c",
+      "name": "ตรวจ · Core",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://core:8000/health",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "8f853631-2348-4421-9220-10fa7e83e27d",
+      "name": "ตรวจ · Zabbix web",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://zabbix-web:8080/",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "d8904c1a-d41e-4194-8832-5c63dd898dc2",
+      "name": "ตรวจ · NetBox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://netbox:8080/login/",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "72e5873f-30ec-4a3b-a9a2-3c168b670385",
+      "name": "ตรวจ · Loki",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://loki:3100/ready",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "21052746-557b-42c2-a045-7a0627744d41",
+      "name": "ตรวจ · Fluent Bit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://fluent-bit:2020/",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "2fe65abb-9798-4472-8984-98b648e71ce2",
+      "name": "ตรวจ · Prometheus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://prometheus:9090/-/healthy",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "fc562982-4922-4bc8-9209-6720d401d2d1",
+      "name": "ตรวจ · Grafana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://grafana:3000/api/health",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f4ac4ebf-ca36-4ca5-abb0-f2c087c97233",
+      "name": "ตรวจ · Oxidized",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://oxidized:8888/",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "cd76224a-a3f8-4753-9d42-a559554e0a8c",
+      "name": "สร้างหน้าผัง",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst PROJECTS = {\"noras-server-ubuntu-2\": {\"title\": \"กลุ่ม SERVER UBUNTU 2 — Core และแพลตฟอร์มข้อมูล\", \"color\": \"#2f6fdb\"}, \"noras-server-ubuntu-1\": {\"title\": \"กลุ่ม SERVER UBUNTU 1 — AI และการวิเคราะห์\", \"color\": \"#8a4fd8\"}, \"noras-n8n\": {\"title\": \"n8n — workflow อัตโนมัติ\", \"color\": \"#e8618c\"}};\nconst SERVICES = {\"zabbix-server\": \"Zabbix Server: ดึงข้อมูล SNMPv3, trigger และแจ้งเตือน\", \"zabbix-web\": \"หน้าเว็บ Zabbix คอนโซลจัดการหลัก\", \"zabbix-agent2\": \"Zabbix agent ตรวจฐานข้อมูล PostgreSQL และ Redis\", \"grafana\": \"แดชบอร์ด Grafana ใช้คู่กับ Zabbix\", \"prometheus\": \"เก็บ metric ของบริการ\", \"loki\": \"คลังเก็บ log ดิบ\", \"fluent-bit\": \"รับ Syslog แล้วส่งเข้า Loki\", \"fluent-bit-mgmt\": \"รับ Syslog จากสวิตช์วงจัดการ ส่งเข้า Loki และแจ้ง Core\", \"core\": \"N.O.R.A.S. Core: API, รับ webhook, คิววิเคราะห์, สรุปรายวัน\", \"discord-bot\": \"บอท Discord “N.O.R.A.S. AI” คุยกับ AI ใน #noras-chat\", \"postgres\": \"ฐานข้อมูลหลัก N.O.R.A.S. (Core + schema zabbix)\", \"adminer\": \"หน้าเว็บจัดการฐานข้อมูล\", \"oxidized\": \"สำรองค่าคอนฟิกอุปกรณ์เครือข่าย\", \"netbox\": \"NetBox ทะเบียนอุปกรณ์ (หน้าเว็บ)\", \"netbox-worker\": \"ตัวประมวลผลงานเบื้องหลังของ NetBox\", \"netbox-db\": \"ฐานข้อมูล PostgreSQL ของ NetBox\", \"redis\": \"คิวงานของ NetBox (Valkey)\", \"redis-cache\": \"แคชของ NetBox (Valkey)\", \"guacamole\": \"Apache Guacamole: Web CLI เข้าอุปกรณ์ผ่าน SSH บันทึกทุก session (ไม่เก็บรหัสผ่าน)\", \"guacd\": \"guacd ตัวกลางเชื่อมต่อ SSH ไปยังอุปกรณ์เครือข่าย\", \"hermes\": \"Hermes Agent วิเคราะห์ alert และเรียนรู้ช่วงกลางคืน\", \"ollama\": \"รันโมเดล AI ในเครื่อง gpt-oss:20b (CPU 20 threads)\", \"hermes-tools\": \"เครื่องมืออ่านข้อมูลแบบอ่านอย่างเดียว + ปิดบังข้อมูลลับ\", \"hermes-cache-noras\": \"สำเนาอ่านอย่างเดียวของ noras-postgres\", \"hermes-cache-netbox\": \"สำเนาอ่านอย่างเดียวของ netbox-db\", \"n8n\": \"n8n ระบบ workflow อัตโนมัติ (สร้างหน้านี้)\", \"n8n-inventory\": \"อ่านโครงสร้างจริงจาก Docker แบบอ่านอย่างเดียว\"};\nconst CATEGORIES = [{\"key\": \"ext-svc\", \"project\": \"__ext\", \"col\": 0, \"title\": \"บริการภายนอก (อินเทอร์เน็ต)\", \"items\": [\"ext:typhoon\", \"ext:discord\"]}, {\"key\": \"ext-host\", \"project\": \"__ext\", \"col\": 0, \"title\": \"บนเครื่อง host\", \"items\": [\"ext:host-agent\"]}, {\"key\": \"alert\", \"project\": \"noras-server-ubuntu-2\", \"col\": 0, \"title\": \"รับเหตุการณ์และแจ้งเตือน\", \"items\": [\"core\", \"discord-bot\"]}, {\"key\": \"zabbix\", \"project\": \"noras-server-ubuntu-2\", \"col\": 0, \"title\": \"Zabbix (เฝ้าระวังหลัก)\", \"items\": [\"zabbix-server\", \"zabbix-web\", \"zabbix-agent2\"]}, {\"key\": \"db\", \"project\": \"noras-server-ubuntu-2\", \"col\": 1, \"title\": \"ฐานข้อมูล N.O.R.A.S.\", \"items\": [\"postgres\", \"adminer\"]}, {\"key\": \"metrics\", \"project\": \"noras-server-ubuntu-2\", \"col\": 1, \"title\": \"Metric และแดชบอร์ด\", \"items\": [\"prometheus\", \"grafana\"]}, {\"key\": \"backup\", \"project\": \"noras-server-ubuntu-2\", \"col\": 1, \"title\": \"สำรองคอนฟิกอุปกรณ์\", \"items\": [\"oxidized\"]}, {\"key\": \"netbox\", \"project\": \"noras-server-ubuntu-2\", \"col\": 2, \"title\": \"NetBox ทะเบียนอุปกรณ์\", \"items\": [\"netbox\", \"netbox-worker\", \"netbox-db\", \"redis\", \"redis-cache\"]}, {\"key\": \"logs\", \"project\": \"noras-server-ubuntu-2\", \"col\": 3, \"title\": \"Log\", \"items\": [\"fluent-bit\", \"fluent-bit-mgmt\", \"loki\"]}, {\"key\": \"access\", \"project\": \"noras-server-ubuntu-2\", \"col\": 3, \"title\": \"เข้าถึงอุปกรณ์ (Web CLI)\", \"items\": [\"guacamole\", \"guacd\"]}, {\"key\": \"ai\", \"project\": \"noras-server-ubuntu-1\", \"col\": 0, \"title\": \"AI วิเคราะห์\", \"items\": [\"hermes\", \"hermes-tools\", \"ollama\"]}, {\"key\": \"cache\", \"project\": \"noras-server-ubuntu-1\", \"col\": 1, \"title\": \"แคชฐานข้อมูลของ Hermes\", \"items\": [\"hermes-cache-noras\", \"hermes-cache-netbox\"]}, {\"key\": \"n8n\", \"project\": \"noras-n8n\", \"col\": 0, \"title\": \"ผังโครงสร้าง\", \"items\": [\"n8n\", \"n8n-inventory\"]}];\nconst OUTSIDE = {\"typhoon\": [\"Typhoon API\", \"AI ภายนอก เขียนผลวิเคราะห์ภาษาไทย (ส่งเฉพาะข้อมูลที่ปิดบังแล้ว)\"], \"discord\": [\"Discord\", \"ช่องแจ้งผู้ดูแล #noras-notification และ #noras-chat\"], \"host-agent\": [\"Zabbix agent 2 (บนเครื่อง)\", \"ตรวจเครื่องจริง ผ่าน host.docker.internal:10050\"]};\nconst EDGES = [[\"zabbix-server\", \"core\", \"1 webhook\", \"flow\"], [\"core\", \"hermes-tools\", \"2 เก็บ+ปิดบังข้อมูล\", \"flow\"], [\"core\", \"hermes\", \"2 ตรวจทาน\", \"flow\"], [\"core\", \"ext:typhoon\", \"3 เขียนผลภาษาไทย\", \"flow\"], [\"core\", \"zabbix-web\", \"4 บันทึกผลใน Zabbix\", \"flow\"], [\"zabbix-server\", \"ext:discord\", \"5 แจ้งผู้ดูแล\", \"flow\"], [\"core\", \"postgres\", \"\", \"data\"], [\"zabbix-server\", \"postgres\", \"schema zabbix\", \"data\"], [\"zabbix-web\", \"postgres\", \"\", \"data\"], [\"grafana\", \"postgres\", \"อ่านอย่างเดียว\", \"data\"], [\"discord-bot\", \"postgres\", \"\", \"data\"], [\"discord-bot\", \"ext:discord\", \"แชต\", \"data\"], [\"discord-bot\", \"ext:typhoon\", \"AI แชต\", \"data\"], [\"adminer\", \"postgres\", \"\", \"data\"], [\"adminer\", \"netbox-db\", \"\", \"data\"], [\"netbox\", \"netbox-db\", \"\", \"data\"], [\"netbox\", \"redis\", \"\", \"data\"], [\"netbox\", \"redis-cache\", \"\", \"data\"], [\"netbox-worker\", \"netbox-db\", \"\", \"data\"], [\"netbox-worker\", \"redis\", \"\", \"data\"], [\"fluent-bit\", \"loki\", \"log\", \"data\"], [\"fluent-bit-mgmt\", \"loki\", \"log สวิตช์\", \"data\"], [\"fluent-bit-mgmt\", \"core\", \"เหตุการณ์ลิงก์/syslog\", \"data\"], [\"grafana\", \"loki\", \"\", \"data\"], [\"grafana\", \"prometheus\", \"\", \"data\"], [\"hermes\", \"ollama\", \"gpt-oss\", \"data\"], [\"hermes\", \"hermes-cache-noras\", \"อ่าน\", \"data\"], [\"hermes\", \"hermes-cache-netbox\", \"อ่าน\", \"data\"], [\"hermes\", \"postgres\", \"เขียน\", \"data\"], [\"hermes-tools\", \"hermes-cache-noras\", \"\", \"data\"], [\"hermes-tools\", \"hermes-cache-netbox\", \"\", \"data\"], [\"hermes-tools\", \"loki\", \"\", \"data\"], [\"n8n\", \"n8n-inventory\", \"อ่านโครงสร้าง\", \"data\"], [\"guacamole\", \"guacd\", \"SSH\", \"data\"], [\"guacamole\", \"postgres\", \"schema guacamole\", \"data\"], [\"postgres\", \"hermes-cache-noras\", \"replication\", \"repl\"], [\"netbox-db\", \"hermes-cache-netbox\", \"replication\", \"repl\"], [\"zabbix-server\", \"zabbix-agent2\", \"\", \"mon\"], [\"zabbix-agent2\", \"postgres\", \"\", \"mon\"], [\"zabbix-agent2\", \"netbox-db\", \"\", \"mon\"], [\"zabbix-agent2\", \"redis\", \"\", \"mon\"], [\"zabbix-server\", \"ext:host-agent\", \"agent\", \"mon\"], [\"zabbix-server\", \"hermes\", \"ตรวจ HTTP\", \"mon\"], [\"zabbix-server\", \"guacamole\", \"ตรวจ HTTP\", \"mon\"], [\"prometheus\", \"loki\", \"scrape\", \"mon\"], [\"prometheus\", \"fluent-bit\", \"scrape\", \"mon\"], [\"n8n\", \"core\", \"ตรวจ\", \"probe\"], [\"n8n\", \"hermes\", \"ตรวจ\", \"probe\"], [\"n8n\", \"hermes-tools\", \"ตรวจ\", \"probe\"]];\nconst FLOW = [\"Zabbix พบปัญหาแล้วส่ง webhook ถึง Core\", \"ระดับ Warning ขึ้นไป: hermes-tools เก็บและปิดบังข้อมูล แล้ว Hermes ตรวจทาน\", \"AI ภายนอก (Typhoon) เขียนผลวิเคราะห์ภาษาไทย ถ้าล้มเหลว Hermes วิเคราะห์เองในเครื่อง\", \"Core เก็บผลใน alert_analyses และบันทึกลงปัญหาใน Zabbix\", \"Zabbix แจ้งผู้ดูแลทาง Discord\"];\nconst PROBES = [[\"hermes\", \"ตรวจ · Hermes\"], [\"hermes-tools\", \"ตรวจ · hermes-tools\"], [\"core\", \"ตรวจ · Core\"], [\"zabbix-web\", \"ตรวจ · Zabbix web\"], [\"netbox\", \"ตรวจ · NetBox\"], [\"loki\", \"ตรวจ · Loki\"], [\"fluent-bit\", \"ตรวจ · Fluent Bit\"], [\"prometheus\", \"ตรวจ · Prometheus\"], [\"grafana\", \"ตรวจ · Grafana\"], [\"oxidized\", \"ตรวจ · Oxidized\"]];\nconst INVENTORY_NODE = \"อ่านโครงสร้างจาก Docker\";\nconst WEBHOOK_NODE = \"เปิดหน้าโครงสร้าง\";\nconst FLOWCHART = \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 1780 4466\\\" role=\\\"img\\\" aria-label=\\\"ผังขั้นตอนการทำงาน N.O.R.A.S.\\\"><defs><marker id=\\\"fa\\\" viewBox=\\\"0 0 10 10\\\" refX=\\\"9\\\" refY=\\\"5\\\" markerWidth=\\\"8\\\" markerHeight=\\\"8\\\" orient=\\\"auto\\\"><path d=\\\"M0,0 L10,5 L0,10 z\\\" class=\\\"fa\\\"/></marker></defs><text class=\\\"h1\\\" x=\\\"60\\\" y=\\\"56\\\">ผังขั้นตอนการทำงาน (Flowchart): จากปัญหาเกิด จนถึงแจ้งผู้ดูแล</text><rect class=\\\"lgb\\\" x=\\\"40\\\" y=\\\"80\\\" width=\\\"1700\\\" height=\\\"160\\\" rx=\\\"12\\\"/><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"20.0\\\" y=\\\"92.0\\\" width=\\\"120\\\" height=\\\"56\\\" rx=\\\"28.0\\\"/></g><text class=\\\"lg\\\" x=\\\"156\\\" y=\\\"126\\\">จุดเริ่ม / จุดจบ (Terminator)</text><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"450.0\\\" y=\\\"92.0\\\" width=\\\"120\\\" height=\\\"56\\\" rx=\\\"4\\\"/></g><text class=\\\"lg\\\" x=\\\"586\\\" y=\\\"126\\\">ขั้นตอนการทำงาน (Process)</text><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"940,92.0 1000.0,120 940,148.0 880.0,120\\\"/></g><text class=\\\"lg\\\" x=\\\"1016\\\" y=\\\"126\\\">การตัดสินใจ: ใช่ / ไม่ใช่ (Decision)</text><g class=\\\"n n-io\\\"><polygon class=\\\"s s-io\\\" points=\\\"1334.0,92.0 1430.0,92.0 1406.0,148.0 1310.0,148.0\\\"/></g><text class=\\\"lg\\\" x=\\\"1446\\\" y=\\\"126\\\">รับ / ส่งข้อมูล (Data)</text><g class=\\\"n n-db\\\"><path class=\\\"s s-db\\\" d=\\\"M20.0,190.0 A60.0,12 0 0 1 140.0,190.0 L140.0,222.0 A60.0,12 0 0 1 20.0,222.0 Z\\\"/><path class=\\\"s-db2\\\" d=\\\"M20.0,190.0 A60.0,12 0 0 0 140.0,190.0\\\"/></g><text class=\\\"lg\\\" x=\\\"156\\\" y=\\\"212\\\">บันทึกข้อมูล (Database)</text><g class=\\\"n n-doc\\\"><path class=\\\"s s-doc\\\" d=\\\"M450.0,178.0 L570.0,178.0 L570.0,222.0 C540.0,205.2 480.0,248.4 450.0,222.0 Z\\\"/></g><text class=\\\"lg\\\" x=\\\"586\\\" y=\\\"212\\\">ข้อความ / เอกสาร (Document)</text><g class=\\\"n n-c\\\"><circle class=\\\"s s-c\\\" cx=\\\"940\\\" cy=\\\"206\\\" r=\\\"18.0\\\"/><text class=\\\"tc\\\" x=\\\"940\\\" y=\\\"213\\\" text-anchor=\\\"middle\\\">A</text></g><text class=\\\"lg\\\" x=\\\"1016\\\" y=\\\"212\\\">จุดเชื่อมต่อ (Connector)</text><g class=\\\"f\\\"><path d=\\\"M1440,206 L1540,206\\\" marker-end=\\\"url(#fa)\\\"/></g><text class=\\\"lg\\\" x=\\\"1556\\\" y=\\\"212\\\">ทิศทางการไหล</text><g class=\\\"f\\\"><path d=\\\"M640,340.0 L640,429.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,503.0 L640,570.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M460.0,622 L310,622 L310,466 L460.0,466\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"448.0\\\" y=\\\"613\\\" text-anchor=\\\"end\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,674.0 L640,743.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"696.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,813.0 L640,882.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M820.0,934 L950.0,934\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"925\\\" text-anchor=\\\"start\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,986.0 L640,1038.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"1008.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M820.0,1090 L950.0,1090\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"1081\\\" text-anchor=\\\"start\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,1142.0 L640,1203.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"1164.0\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,1289.0 L640,1350.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M820.0,1402 L950.0,1402\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"1393\\\" text-anchor=\\\"start\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,1454.0 L640,1506.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"1476.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M820.0,1558 L930.0,1558\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"1549\\\" text-anchor=\\\"start\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1110,1595.0 L1110,1870 L820.0,1870\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,1610.0 L640,1677.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"1632.0\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,1751.0 L640,1833.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M214.0,1870 L460.0,1870\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,1907.0 L640,1974.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M820.0,2026 L950.0,2026\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"2017\\\" text-anchor=\\\"start\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2078.0 L640,2130.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"2100.0\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M820.0,2182 L1110,2182 L1110,3237.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"2173\\\" text-anchor=\\\"start\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2234.0 L640,2301.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"2256.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2375.0 L640,2442.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M820.0,2494 L1110,2494\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"2485\\\" text-anchor=\\\"start\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2546.0 L640,2613.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"2568.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2687.0 L640,2754.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M460.0,2806 L214.0,2806\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"448.0\\\" y=\\\"2797\\\" text-anchor=\\\"end\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2858.0 L640,2925.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"2880.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,2999.0 L640,3066.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M820.0,3118 L1110,3118\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"832.0\\\" y=\\\"3109\\\" text-anchor=\\\"start\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,3170.0 L640,3543.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"3192.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1110,3311.0 L1110,3378.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M930.0,3430 L640,3430\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"918.0\\\" y=\\\"3421\\\" text-anchor=\\\"end\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1110,3482.0 L1110,3534.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"1120\\\" y=\\\"3504.0\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M884.0,3586 L930.0,3586\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M1290.0,3586 L1380.0,3586\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"1302.0\\\" y=\\\"3577\\\" text-anchor=\\\"start\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1110,3638.0 L1110,3690.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"1120\\\" y=\\\"3660.0\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1290.0,3742 L1380.0,3742\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"1302.0\\\" y=\\\"3733\\\" text-anchor=\\\"start\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1110,3794.0 L1110,3861.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"1120\\\" y=\\\"3816.0\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M1110,3935.0 L1110,4030.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,3629.0 L640,3705.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,3779.0 L640,3846.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M460.0,3898 L370.0,3898\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"448.0\\\" y=\\\"3889\\\" text-anchor=\\\"end\\\">ไม่ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M190,3861.0 L190,3742 L460.0,3742\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,3950.0 L640,4017.0\\\" marker-end=\\\"url(#fa)\\\"/><text class=\\\"yl\\\" x=\\\"650\\\" y=\\\"3972.0\\\">ใช่</text></g><g class=\\\"f\\\"><path d=\\\"M640,4091.0 L640,4168.0\\\" marker-end=\\\"url(#fa)\\\"/></g><g class=\\\"f\\\"><path d=\\\"M640,4252.0 L640,4336.0\\\" marker-end=\\\"url(#fa)\\\"/></g><circle class=\\\"j\\\" cx=\\\"1110\\\" cy=\\\"2494\\\" r=\\\"6\\\"/><circle class=\\\"j\\\" cx=\\\"1110\\\" cy=\\\"3118\\\" r=\\\"6\\\"/><circle class=\\\"j\\\" cx=\\\"640\\\" cy=\\\"3430\\\" r=\\\"6\\\"/><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"480.0\\\" y=\\\"280.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"306\\\" text-anchor=\\\"middle\\\">เริ่ม:</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"326\\\" text-anchor=\\\"middle\\\">อุปกรณ์หรือบริการเริ่มมีปัญหา</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"429.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"462\\\" text-anchor=\\\"middle\\\">Zabbix ตรวจตามรอบ (SNMPv3 /</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"482\\\" text-anchor=\\\"middle\\\">agent / HTTP)</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,570.0 820.0,622 640,674.0 460.0,622\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"628\\\" text-anchor=\\\"middle\\\">trigger ทำงาน?</text></g><g class=\\\"n n-io\\\"><polygon class=\\\"s s-io\\\" points=\\\"484.0,743.0 820.0,743.0 796.0,813.0 460.0,813.0\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"774\\\" text-anchor=\\\"middle\\\">Zabbix ส่ง webhook (problem)</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"794\\\" text-anchor=\\\"middle\\\">ถึง Core</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,882.0 820.0,934 640,986.0 460.0,934\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"940\\\" text-anchor=\\\"middle\\\">token ถูกต้อง?</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"950.0\\\" y=\\\"904.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"940\\\" text-anchor=\\\"middle\\\">จบ: ปฏิเสธ (HTTP 401)</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,1038.0 820.0,1090 640,1142.0 460.0,1090\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1096\\\" text-anchor=\\\"middle\\\">เหตุการณ์นี้เคยรับแล้ว?</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"950.0\\\" y=\\\"1060.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"1096\\\" text-anchor=\\\"middle\\\">จบ: ตอบว่าซ้ำ ไม่บันทึกใหม่</text></g><g class=\\\"n n-db\\\"><path class=\\\"s s-db\\\" d=\\\"M460.0,1215.0 A180.0,12 0 0 1 820.0,1215.0 L820.0,1277.0 A180.0,12 0 0 1 460.0,1277.0 Z\\\"/><path class=\\\"s-db2\\\" d=\\\"M460.0,1215.0 A180.0,12 0 0 0 820.0,1215.0\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"1252\\\" text-anchor=\\\"middle\\\">บันทึก Event ลง noras-postgres</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,1350.0 820.0,1402 640,1454.0 460.0,1402\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1378\\\" text-anchor=\\\"middle\\\">ระดับ ≥ คำเตือน</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1398\\\" text-anchor=\\\"middle\\\">(Warning) หรือ</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1418\\\" text-anchor=\\\"middle\\\">ระบุไม่ได้ (Not</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1438\\\" text-anchor=\\\"middle\\\">classified)?</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"950.0\\\" y=\\\"1372.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"1408\\\" text-anchor=\\\"middle\\\">จบ: ไม่ต้องวิเคราะห์</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,1506.0 820.0,1558 640,1610.0 460.0,1558\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1554\\\" text-anchor=\\\"middle\\\">ระบุไม่ได้ (Not</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"1574\\\" text-anchor=\\\"middle\\\">classified, ระดับ 0)?</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"930.0\\\" y=\\\"1521.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"1554\\\" text-anchor=\\\"middle\\\">คิวด่วน: วิเคราะห์ทันที</text><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"1574\\\" text-anchor=\\\"middle\\\">ก่อนงานอื่น</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"1677.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"1700\\\" text-anchor=\\\"middle\\\">คิวปกติ: รอ 2 นาที</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"1720\\\" text-anchor=\\\"middle\\\">(หลังบูตรอจนเครื่องเปิดครบ 15</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"1740\\\" text-anchor=\\\"middle\\\">นาที)</text></g><g class=\\\"n n-c\\\"><circle class=\\\"s s-c\\\" cx=\\\"190\\\" cy=\\\"1870\\\" r=\\\"24.0\\\"/><text class=\\\"tc\\\" x=\\\"190\\\" y=\\\"1877\\\" text-anchor=\\\"middle\\\">A</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"1833.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"1876\\\" text-anchor=\\\"middle\\\">worker หยิบงานถัดไป (ทีละงาน)</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,1974.0 820.0,2026 640,2078.0 460.0,2026\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"2022\\\" text-anchor=\\\"middle\\\">Zabbix</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"2042\\\" text-anchor=\\\"middle\\\">แจ้งว่าปัญหาหายแล้ว?</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"950.0\\\" y=\\\"1996.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"2032\\\" text-anchor=\\\"middle\\\">จบ: บันทึก skipped ไม่เรียก AI</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,2130.0 820.0,2182 640,2234.0 460.0,2182\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"2178\\\" text-anchor=\\\"middle\\\">เปิดใช้ AI ภายนอก</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"2198\\\" text-anchor=\\\"middle\\\">(Typhoon, https)?</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"2301.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2334\\\" text-anchor=\\\"middle\\\">hermes-tools เก็บข้อมูล +</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2354\\\" text-anchor=\\\"middle\\\">ปิดบังข้อมูลลับ</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,2442.0 820.0,2494 640,2546.0 460.0,2494\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"2500\\\" text-anchor=\\\"middle\\\">เก็บข้อมูลได้?</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"2613.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2646\\\" text-anchor=\\\"middle\\\">Hermes ตรวจทาน 1 ครั้ง +</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2666\\\" text-anchor=\\\"middle\\\">ปิดบัง IP/MAC</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,2754.0 820.0,2806 640,2858.0 460.0,2806\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"2812\\\" text-anchor=\\\"middle\\\">ตรวจทานสำเร็จ?</text></g><g class=\\\"n n-c\\\"><circle class=\\\"s s-c\\\" cx=\\\"190\\\" cy=\\\"2806\\\" r=\\\"24.0\\\"/><text class=\\\"tc\\\" x=\\\"190\\\" y=\\\"2813\\\" text-anchor=\\\"middle\\\">B</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"2925.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2948\\\" text-anchor=\\\"middle\\\">Typhoon เขียนผลภาษาไทย</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2968\\\" text-anchor=\\\"middle\\\">(เครื่องมือ 1 รอบ ·</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"2988\\\" text-anchor=\\\"middle\\\">สคริปต์ตรวจผล)</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,3066.0 820.0,3118 640,3170.0 460.0,3118\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"3124\\\" text-anchor=\\\"middle\\\">Typhoon สำเร็จ?</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"930.0\\\" y=\\\"3237.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"3270\\\" text-anchor=\\\"middle\\\">Hermes วิเคราะห์เองในเครื่อง</text><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"3290\\\" text-anchor=\\\"middle\\\">(รอได้ถึง 45 นาที)</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"1110,3378.0 1290.0,3430 1110,3482.0 930.0,3430\\\"/><text class=\\\"tx td\\\" x=\\\"1110\\\" y=\\\"3436\\\" text-anchor=\\\"middle\\\">วิเคราะห์สำเร็จ?</text></g><g class=\\\"n n-c\\\"><circle class=\\\"s s-c\\\" cx=\\\"860\\\" cy=\\\"3586\\\" r=\\\"24.0\\\"/><text class=\\\"tc\\\" x=\\\"860\\\" y=\\\"3593\\\" text-anchor=\\\"middle\\\">B</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"1110,3534.0 1290.0,3586 1110,3638.0 930.0,3586\\\"/><text class=\\\"tx td\\\" x=\\\"1110\\\" y=\\\"3592\\\" text-anchor=\\\"middle\\\">หมดเวลารอ?</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"1380.0\\\" y=\\\"3556.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"1540\\\" y=\\\"3582\\\" text-anchor=\\\"middle\\\">จบ: failed (ไม่ส่งซ้ำ เพราะ</text><text class=\\\"tx\\\" x=\\\"1540\\\" y=\\\"3602\\\" text-anchor=\\\"middle\\\">Hermes ยังทำงานต่อ)</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"1110,3690.0 1290.0,3742 1110,3794.0 930.0,3742\\\"/><text class=\\\"tx td\\\" x=\\\"1110\\\" y=\\\"3748\\\" text-anchor=\\\"middle\\\">ลองครบ 4 ครั้งแล้ว?</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"1380.0\\\" y=\\\"3712.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"1540\\\" y=\\\"3748\\\" text-anchor=\\\"middle\\\">จบ: failed</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"930.0\\\" y=\\\"3861.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"1110\\\" y=\\\"3904\\\" text-anchor=\\\"middle\\\">รอ 1 / 5 / 15 นาที แล้วลองใหม่</text></g><g class=\\\"n n-c\\\"><circle class=\\\"s s-c\\\" cx=\\\"1110\\\" cy=\\\"4054\\\" r=\\\"24.0\\\"/><text class=\\\"tc\\\" x=\\\"1110\\\" y=\\\"4061\\\" text-anchor=\\\"middle\\\">A</text></g><g class=\\\"n n-db\\\"><path class=\\\"s s-db\\\" d=\\\"M460.0,3555.0 A180.0,12 0 0 1 820.0,3555.0 L820.0,3617.0 A180.0,12 0 0 1 460.0,3617.0 Z\\\"/><path class=\\\"s-db2\\\" d=\\\"M460.0,3555.0 A180.0,12 0 0 0 820.0,3555.0\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"3582\\\" text-anchor=\\\"middle\\\">บันทึกผลลง alert_analyses</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"3602\\\" text-anchor=\\\"middle\\\">(completed)</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"3705.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"3738\\\" text-anchor=\\\"middle\\\">Core เพิ่มผลในปัญหา Zabbix</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"3758\\\" text-anchor=\\\"middle\\\">(event.acknowledge)</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"10.0\\\" y=\\\"3861.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"190\\\" y=\\\"3904\\\" text-anchor=\\\"middle\\\">รอ 1 / 5 / 15 นาที แล้วส่งใหม่</text></g><g class=\\\"n n-d\\\"><polygon class=\\\"s s-d\\\" points=\\\"640,3846.0 820.0,3898 640,3950.0 460.0,3898\\\"/><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"3894\\\" text-anchor=\\\"middle\\\">บันทึกใน Zabbix</text><text class=\\\"tx td\\\" x=\\\"640\\\" y=\\\"3914\\\" text-anchor=\\\"middle\\\">สำเร็จ?</text></g><g class=\\\"n n-p\\\"><rect class=\\\"s s-p\\\" x=\\\"460.0\\\" y=\\\"4017.0\\\" width=\\\"360\\\" height=\\\"74\\\" rx=\\\"4\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"4050\\\" text-anchor=\\\"middle\\\">Zabbix Action (update</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"4070\\\" text-anchor=\\\"middle\\\">operation) ทำงาน</text></g><g class=\\\"n n-doc\\\"><path class=\\\"s s-doc\\\" d=\\\"M460.0,4168.0 L820.0,4168.0 L820.0,4240.0 C730.0,4223.2 550.0,4266.4 460.0,4240.0 Z\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"4200\\\" text-anchor=\\\"middle\\\">ข้อความแจ้งผู้ดูแลใน Discord</text><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"4220\\\" text-anchor=\\\"middle\\\">#noras-notification</text></g><g class=\\\"n n-t\\\"><rect class=\\\"s s-t\\\" x=\\\"480.0\\\" y=\\\"4336.0\\\" width=\\\"320\\\" height=\\\"60\\\" rx=\\\"30.0\\\"/><text class=\\\"tx\\\" x=\\\"640\\\" y=\\\"4372\\\" text-anchor=\\\"middle\\\">จบ</text></g></svg>\";\n// Card and box sizes (canvas units). Large on purpose: readable at 100 %.\nconst W = 320, H = 112, GAP = 72, CAT_PAD = 24, CAT_HEAD = 46, FRAME_HEAD = 62, FRAME_PAD = 30, COL_GAP = 200;\n\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst cut = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));\nconst now = new Date();\n// 24-hour clock (user decision 2026-11-30)\nconst nowText = now.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', hour12: false, year: 'numeric', month: '2-digit',\n  day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });\n\nlet view = 'canvas';\ntry { view = ($(WEBHOOK_NODE).first().json.query || {}).view || 'canvas'; } catch (e) {}\n\n// ?view=flow: the end-to-end flowchart (static, drawn by n8n/workflows/flowchart.py).\nif (view === 'flow') {\n  const css = `:root{--bg:#f4f5f8;--card:#fff;--fg:#1d2330;--mute:#5d6676;--line:#c9ced6;--t:#e6f4ea;--tb:#1a7f37;--p:#fff;--pb:#2f6fdb;--d:#fdf3e1;--db:#b7791f;--io:#eef2ff;--iob:#6a5acd;--s:#e8f6f4;--sb:#0e9384;--doc:#fdecef;--docb:#e8618c;--fl:#3d4655}\n@media (prefers-color-scheme:dark){:root{--bg:#121519;--card:#1d2129;--fg:#e6e9ef;--mute:#9aa3b2;--line:#2e3440;--t:#15301d;--tb:#4cc46a;--p:#1d2129;--pb:#5b8def;--d:#33270f;--db:#e0a84a;--io:#23234a;--iob:#9b8cff;--s:#0f2d2a;--sb:#3cc9b5;--doc:#3a1724;--docb:#ff7aa5;--fl:#aeb6c4}}\n*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,\"Noto Sans Thai\",sans-serif}\nheader{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line)}\nheader h1{font-size:17px;margin:0}header a{margin-left:auto;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:4px 12px;color:var(--fg);text-decoration:none}\n.rules{max-width:1780px;margin:12px auto 0;padding:0 16px;color:var(--mute);font-size:14px}\n.wrap{max-width:1780px;margin:0 auto;padding:8px 16px 40px;overflow-x:auto}svg{width:100%;min-width:1100px;height:auto;display:block}\n.s{stroke-width:2.2}.s-t{fill:var(--t);stroke:var(--tb)}.s-p{fill:var(--p);stroke:var(--pb)}.s-d{fill:var(--d);stroke:var(--db)}.s-io{fill:var(--io);stroke:var(--iob)}\n.s-db{fill:var(--s);stroke:var(--sb)}.s-db2{fill:none;stroke:var(--sb);stroke-width:2.2}.s-doc{fill:var(--doc);stroke:var(--docb)}.s-c{fill:var(--card);stroke:var(--fl)}\n.tx{fill:var(--fg);font-size:16px}.td{font-weight:700;font-size:15.5px}.tc{fill:var(--fg);font-size:20px;font-weight:800}\n.f path{fill:none;stroke:var(--fl);stroke-width:2.2}.fa{fill:var(--fl)}.j{fill:var(--fl)}\n.yl{fill:var(--fg);font-size:14.5px;font-weight:700}.h1{fill:var(--fg);font-size:26px;font-weight:800}.lg{fill:var(--fg);font-size:15px}.lgb{fill:var(--card);stroke:var(--line)}`;\n  const html = `<!doctype html><html lang=\"th\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>NORAS Flowchart</title><style>${css}</style></head><body>\n<header><h1>N.O.R.A.S. · ผังขั้นตอนการทำงาน (Flowchart)</h1><a href=\"?view=canvas\">กลับไปหน้าผังโครงสร้าง</a></header>\n<p class=\"rules\">อ่านจากบนลงล่าง · มีจุดเริ่มจุดเดียว · ทุกการตัดสินใจ (รูปข้าวหลามตัด) มีทางออก 2 ทาง “ใช่ / ไม่ใช่” · เส้นไม่ตัดกัน ใช้จุดเชื่อม A และ B แทน · จุดกลมทึบคือจุดที่เส้นมารวมกัน</p>\n<div class=\"wrap\">${FLOWCHART}</div></body></html>`;\n  return [{ json: { html, ctype: 'text/html; charset=utf-8' } }];\n}\n\n// ---- live inventory from Docker ----\nlet inv = null, invError = '';\ntry {\n  const r = $(INVENTORY_NODE).first().json;\n  const raw = r.data ?? r.body ?? '';\n  const d = typeof raw === 'string' ? JSON.parse(raw) : raw;\n  if (r.statusCode !== 200 || !d || d.error) throw new Error(d && d.error ? d.error : `HTTP ${r.statusCode}`);\n  inv = d;\n} catch (e) { invError = String(e.message || e); }\nconst containers = inv ? inv.containers : [];\nconst outside = Object.fromEntries((inv ? inv.outside : []).map((o) => [o.key, o]));\n\n// ---- HTTP probes ----\nconst probe = {};\nfor (const [svc, node] of PROBES) {\n  let r;\n  try { r = $(node).first().json; } catch (e) { r = {}; }\n  const code = r.statusCode;\n  const ok = typeof code === 'number' && code >= 200 && code < 400;\n  let extra = '';\n  if (svc === 'core' && ok) {\n    try { const b = JSON.parse(r.data ?? r.body ?? '{}'); extra = b.database === 'ok' ? ' · ฐานข้อมูล ok' : ' · ฐานข้อมูลผิดปกติ'; if (b.database !== 'ok') probe.core_db_bad = true; } catch (e) {}\n  }\n  probe[svc] = { ok, text: ok ? `HTTP ${code}${extra}` : (code ? `HTTP ${code} ผิดปกติ` : 'ติดต่อทาง HTTP ไม่ได้') };\n}\n\nfunction since(iso) {\n  const t = Date.parse(iso || '');\n  if (!t || t < 0) return '';\n  let m = Math.max(0, Math.round((now - t) / 60000));\n  const d = Math.floor(m / 1440); m -= d * 1440; const h = Math.floor(m / 60); m -= h * 60;\n  return 'เปิดมา ' + (d ? `${d} วัน ` : '') + (h ? `${h} ชม. ` : '') + `${m} นาที`;\n}\nconst STATE_TH = { running: 'กำลังทำงาน', exited: 'หยุดทำงาน', restarting: 'กำลังรีสตาร์ต', paused: 'หยุดชั่วคราว', created: 'สร้างแล้วแต่ยังไม่เริ่ม', dead: 'ตาย', removing: 'กำลังลบ' };\nconst HEALTH_TH = { healthy: 'ตรวจสุขภาพผ่าน', unhealthy: 'ตรวจสุขภาพไม่ผ่าน', starting: 'กำลังตรวจสุขภาพ' };\n\n// Status of one container from Docker + probe. k: ok | warn | bad\nfunction containerStatus(c) {\n  const parts = [STATE_TH[c.state] || c.state];\n  let k = c.state === 'running' ? 'ok' : 'bad';\n  if (c.state === 'restarting') k = 'warn';\n  if (c.health) { parts.push(HEALTH_TH[c.health] || c.health); if (c.health === 'unhealthy') k = 'bad'; else if (c.health === 'starting' && k === 'ok') k = 'warn'; }\n  else if (c.state === 'running') parts.push('ไม่มี healthcheck');\n  const p = probe[c.service];\n  if (p && c.state === 'running') { parts.push(p.text); if (!p.ok) k = 'bad'; }\n  if (c.service === 'postgres' && probe.core && probe.core.ok) parts.push(probe.core_db_bad ? 'Core ใช้ฐานข้อมูลไม่ได้' : 'Core ใช้ฐานข้อมูลได้');\n  if (c.service === 'postgres' && probe.core_db_bad) k = 'bad';\n  if (c.state === 'running') parts.push(since(c.started_at));\n  else if (c.exit_code !== null && c.exit_code !== undefined) parts.push(`exit ${c.exit_code}`);\n  if (c.restarts) { parts.push(`รีสตาร์ต ${c.restarts} ครั้ง`); if (c.restarts > 3 && k === 'ok') k = 'warn'; }\n  if (c.oom_killed) { parts.push('หน่วยความจำไม่พอ (OOM)'); k = 'bad'; }\n  return { k, text: parts.filter(Boolean).join(' · ') };\n}\n\n// ---- nodes ----\nconst nodes = {};\nfor (const c of containers) {\n  nodes[c.service] = {\n    id: c.service, name: c.service, container: c.name, project: c.project,\n    role: SERVICES[c.service] || 'container ใหม่ ยังไม่มีคำอธิบาย (เพิ่มใน build_noras_structure.py)',\n    image: c.image, nets: c.networks.join(', '),\n    ports: c.ports.length ? c.ports.join(', ') : 'ไม่มี', st: containerStatus(c),\n  };\n}\nfor (const [key, [name, role]] of Object.entries(OUTSIDE)) {\n  const o = outside[key];\n  nodes['ext:' + key] = {\n    id: 'ext:' + key, name, container: '—', project: '__ext', role, image: '—',\n    nets: key === 'host-agent' ? 'เครื่อง host (loopback)' : 'อินเทอร์เน็ต (HTTPS)', ports: key === 'host-agent' ? '127.0.0.1:10050' : '—',\n    st: o ? { k: o.ok ? 'ok' : 'bad', text: o.detail + (o.ms != null ? ` · ${o.ms} ms` : '') } : { k: 'bad', text: 'อ่านค่าไม่ได้' },\n  };\n}\nconst all = Object.values(nodes);\nconst cnt = { ok: 0, warn: 0, bad: 0 };\nfor (const n of all) cnt[n.st.k]++;\n\n// ?view=status: JSON for the auto-refresh (recolour without reload).\nif (view === 'status') {\n  const out = { time: nowText, cnt, total: all.length, ids: all.map((n) => n.id).sort().join(','), error: invError, nodes: {} };\n  for (const n of all) out.nodes[n.id] = n.st;\n  return [{ json: { html: JSON.stringify(out), ctype: 'application/json; charset=utf-8' } }];\n}\n\n// ---- categories (หมวดหมู่): every node lands in exactly one ----\nconst cats = [];\nconst taken = new Set();\nfor (const c of CATEGORIES) {\n  const items = c.items.filter((id) => nodes[id] && !taken.has(id) && nodes[id].project === c.project);\n  items.forEach((id) => taken.add(id));\n  if (items.length) cats.push({ ...c, items });\n}\nconst projectKeys = ['__ext', ...Object.keys(PROJECTS)];\nfor (const n of all) if (!projectKeys.includes(n.project)) projectKeys.push(n.project);\nfor (const p of projectKeys) {\n  const rest = all.filter((n) => n.project === p && !taken.has(n.id)).map((n) => n.id);\n  if (!rest.length) continue;\n  const lastCol = Math.max(0, ...cats.filter((c) => c.project === p).map((c) => c.col));\n  const hasAny = cats.some((c) => c.project === p);\n  cats.push({ key: 'other-' + p, project: p, col: hasAny ? lastCol + 1 : 0, title: 'อื่น ๆ (ยังไม่จัดหมวด)', items: rest });\n  rest.forEach((id) => taken.add(id));\n}\n\n// ---- layout: project frame -> columns of category boxes -> cards ----\nconst CAT_W = W + CAT_PAD * 2;\nconst frames = [];\nfunction layoutFrame(p, title, color, x, y, dashed) {\n  const list = cats.filter((c) => c.project === p);\n  if (!list.length) return null;\n  const cols = Math.max(...list.map((c) => c.col)) + 1;\n  let bottom = y + FRAME_HEAD;\n  for (let col = 0; col < cols; col++) {\n    let cy = y + FRAME_HEAD;\n    const cx = x + FRAME_PAD + col * (CAT_W + COL_GAP);\n    for (const c of list.filter((c) => c.col === col)) {\n      c.x = cx; c.y = cy; c.w = CAT_W; c.h = CAT_HEAD + c.items.length * (H + GAP) - GAP + CAT_PAD;\n      c.color = color; c.frame = title;\n      c.items.forEach((id, i) => { const n = nodes[id]; n.x = cx + CAT_PAD; n.y = cy + CAT_HEAD + i * (H + GAP); n.color = color; n.group = title; n.cat = c.title; });\n      cy += c.h + COL_GAP;\n    }\n    bottom = Math.max(bottom, cy - COL_GAP);\n  }\n  const f = { key: p, title, color, x, y, w: FRAME_PAD * 2 + cols * CAT_W + (cols - 1) * COL_GAP, h: bottom - y + FRAME_PAD, dashed,\n              count: list.reduce((a, c) => a + c.items.length, 0) };\n  frames.push(f); return f;\n}\nconst ext = layoutFrame('__ext', 'นอก Docker / อินเทอร์เน็ต', '#8b95a5', 20, 90, true);\nconst extRight = ext ? ext.x + ext.w : 20;\nconst dockerKeys = projectKeys.filter((p) => p !== '__ext');\nconst big = layoutFrame(dockerKeys[0], (PROJECTS[dockerKeys[0]] || {}).title || dockerKeys[0], (PROJECTS[dockerKeys[0]] || {}).color || '#5b8a3c', extRight + 140, 90, false);\nlet rx = big ? big.x + big.w + 140 : extRight + 140, ry = 90;\nfor (const p of dockerKeys.slice(1)) {\n  const cfg = PROJECTS[p] || { title: `${p} (กลุ่มใหม่)`, color: '#5b8a3c' };\n  const f = layoutFrame(p, cfg.title, cfg.color, rx, ry, false);\n  if (f) ry = f.y + f.h + 110;\n}\nconst docker = frames.filter((f) => !f.dashed);\nconst hx = Math.min(...docker.map((f) => f.x)) - 18, hy = 30;\nconst hw = Math.max(...docker.map((f) => f.x + f.w)) + 18 - hx, hh = Math.max(...docker.map((f) => f.y + f.h)) + 18 - hy;\nconst CANVAS_W = hx + hw + 30, CANVAS_H = Math.max(hy + hh, ext ? ext.y + ext.h : 0) + 30;\n\n// ---- networks (live) ----\nconst nets = {};\nfor (const c of containers) for (const net of c.networks) (nets[net] = nets[net] || []).push(c.service);\n\nconst CSS = `\n:root{--bg:#f4f5f8;--dot:#d3d7de;--card:#fff;--fg:#1d2330;--mute:#5d6676;--line:#e2e5ea;--edge:#9aa3b2;--data:#0284c7;\n--ok:#1a7f37;--okbg:#e6f4ea;--bad:#d92d20;--badbg:#fdecea;--warn:#b7791f;--warnbg:#fdf3e1;--flow:#e8618c;--repl:#0e9384;--mon:#7a8394;--probe:#e8618c}\n@media (prefers-color-scheme:dark){:root{--bg:#121519;--dot:#2a2f38;--card:#1d2129;--fg:#e6e9ef;--mute:#9aa3b2;--line:#2e3440;--edge:#5d6676;--data:#38bdf8;\n--ok:#4cc46a;--okbg:#15301d;--bad:#f07167;--badbg:#3a1714;--warn:#e0a84a;--warnbg:#33270f;--flow:#ff7aa5;--repl:#3cc9b5;--mon:#8b95a5;--probe:#ff7aa5}}\n*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,\"Noto Sans Thai\",sans-serif}\ncode{font-size:12.5px}`;\nconst head = (title) => `<!doctype html><html lang=\"th\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>${title}</title>`;\nconst errBanner = invError ? `<div class=\"err\">อ่านโครงสร้างจาก Docker ไม่ได้: ${esc(invError)}</div>` : '';\n\n// ---- orthogonal edge routing, like a workflow editor ----\n// A* on a grid: lines turn at right angles, keep MARGIN away from every card and text\n// label, never run along a line that is already there (they may only cross it at a right\n// angle), and labels are placed where no card, label or earlier line is.\nconst G = 12, MARGIN = 20, STUB = 40, LANE_PEN = 4000, CROSS_PEN = 6, BEND_PEN = 8;\nconst gx0 = -240, gy0 = -120;\nconst GW = Math.ceil((CANVAS_W + 480) / G), GH = Math.ceil((CANVAS_H + 360) / G);\nconst blocked = new Uint8Array(GW * GH), useH = new Uint8Array(GW * GH), useV = new Uint8Array(GW * GH), labelMask = new Uint8Array(GW * GH);\nconst LABEL_PEN = 300;  // a line may pass a label only if there is no other way\nconst ci = (x) => Math.round((x - gx0) / G), cj = (y) => Math.round((y - gy0) / G);\nconst cx = (i) => gx0 + i * G, cy = (j) => gy0 + j * G;\nfunction blockRect(x, y, w, h, m, arr = blocked) {\n  for (let j = Math.max(0, cj(y - m)); j <= Math.min(GH - 1, cj(y + h + m)); j++)\n    for (let i = Math.max(0, ci(x - m)); i <= Math.min(GW - 1, ci(x + w + m)); i++) arr[j * GW + i] = 1;\n}\nfunction rectFree(x, y, w, h) {\n  for (let j = Math.max(0, cj(y)); j <= Math.min(GH - 1, cj(y + h)); j++)\n    for (let i = Math.max(0, ci(x)); i <= Math.min(GW - 1, ci(x + w)); i++) {\n      const k = j * GW + i; if (blocked[k] || useH[k] || useV[k] || labelMask[k]) return false;\n    }\n  return true;\n}\nfor (const n of all) blockRect(n.x, n.y, W, H, MARGIN);\nfor (const c of cats) blockRect(c.x + 8, c.y + 6, Math.min(c.w - 16, [...c.title].length * 11 + 150), CAT_HEAD - 14, 2);\nfor (const f of frames) blockRect(f.x + 10, f.y + 8, Math.min(f.w - 20, [...f.title].length * 14 + 120), FRAME_HEAD - 22, 2);\nblockRect(hx + 10, hy + 8, 760, 40, 2);\n\n// Ports: each line gets its own row on the card side it uses.\nfunction sides(a, b) {\n  const A = nodes[a], B = nodes[b];\n  if (Math.abs(A.x - B.x) < W) return ['R', 'R'];\n  return B.x > A.x ? ['R', 'L'] : ['L', 'R'];\n}\nconst ORDER = { flow: 0, repl: 1, data: 2, mon: 3, probe: 4 };\nconst edgeList = EDGES.filter(([a, b]) => nodes[a] && nodes[b]).map(([a, b, label, kind], idx) => ({ a, b, label, kind, idx, sd: sides(a, b) }))\n  .sort((p, q) => ORDER[p.kind] - ORDER[q.kind] || p.idx - q.idx);\nconst portUse = {};\nfor (const e of edgeList) {\n  for (const [end, id, side, other] of [['s', e.a, e.sd[0], e.b], ['t', e.b, e.sd[1], e.a]]) {\n    (portUse[id + side] = portUse[id + side] || []).push({ e, end, oy: nodes[other].y });\n  }\n}\nconst ROWS = Math.floor((H - 24) / G) + 1;\nfor (const list of Object.values(portUse)) {\n  list.sort((p, q) => p.oy - q.oy);\n  list.forEach((u, k) => {\n    const n = nodes[u.end === 's' ? u.e.a : u.e.b];\n    const rowsAvail = Math.min(ROWS, Math.max(list.length, 1));\n    const step = list.length > 1 ? Math.max(1, Math.floor((ROWS - 1) / (list.length - 1))) : 0;\n    let row = list.length > 1 ? Math.min(ROWS - 1, k * step) : Math.floor((ROWS - 1) / 2);\n    if (list.length > ROWS) row = k % ROWS;  // more lines than rows: rows are reused\n    u.e[u.end + 'y'] = cy(cj(n.y + 12) + row);\n    // ports nearer the middle exit further out, so the exits nest instead of crossing\n    u.e[u.end + 'stub'] = STUB + Math.floor((list.length - 1 - Math.abs(2 * k - (list.length - 1))) / 2) * G * 2;\n  });\n}\n// Reserve every stub (card side -> first turn) so no other line runs along or across it.\nconst stubCells = [];\nfunction stubOf(e, end) {\n  const n = nodes[end === 's' ? e.a : e.b], side = e.sd[end === 's' ? 0 : 1];\n  const x0 = side === 'R' ? n.x + W : n.x, dir = side === 'R' ? 1 : -1, y = e[end + 'y'];\n  return { x0, x1: x0 + dir * e[end + 'stub'], y };\n}\n\n\n// Binary heap for A*.\nfunction Heap() { this.a = []; }\nHeap.prototype.push = function (p, v) { const a = this.a; a.push([p, v]); let i = a.length - 1; while (i) { const j = (i - 1) >> 1; if (a[j][0] <= a[i][0]) break; [a[i], a[j]] = [a[j], a[i]]; i = j; } };\nHeap.prototype.pop = function () { const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { let l = 2 * i + 1, r = l + 1, m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[i], a[m]] = [a[m], a[i]]; i = m; } } return top[1]; };\nconst DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];\nconst HW = 1.6;  // weighted A*: a little less optimal, much faster\nfunction astar(si, sj, ti, tj, sdir, tdir) {\n  const N = GW * GH, best = new Float64Array(N * 4).fill(Infinity), prev = new Int32Array(N * 4).fill(-1);\n  const h = new Heap();\n  const start = (sj * GW + si) * 4 + sdir;\n  best[start] = 0; h.push(HW * (Math.abs(ti - si) + Math.abs(tj - sj)), start);\n  let pops = 0;\n  while (h.a.length) {\n    const st = h.pop(), cell = st >> 2, d = st & 3, i = cell % GW, j = (cell / GW) | 0, g = best[st];\n    if (i === ti && j === tj && d === tdir) {\n      const pts = []; let x = st;\n      while (x !== -1) { const c = x >> 2; pts.push([c % GW, (c / GW) | 0]); x = prev[x]; }\n      return pts.reverse();\n    }\n    if (++pops > 3000000) break;\n    for (let nd = 0; nd < 4; nd++) {\n      if (nd === ((d + 2) & 3)) continue;\n      const ni = i + DX[nd], nj = j + DY[nd];\n      if (ni < 0 || nj < 0 || ni >= GW || nj >= GH) continue;\n      const nc = nj * GW + ni;\n      if (blocked[nc] && !(ni === ti && nj === tj)) continue;\n      let cost = 1 + (nd !== d ? BEND_PEN : 0) + (labelMask[nc] ? LABEL_PEN : 0);\n      const horiz = nd === 0 || nd === 2;\n      if (horiz ? useH[nc] : useV[nc]) cost += LANE_PEN;      // would run on top of a line\n      else if (horiz ? useV[nc] : useH[nc]) cost += CROSS_PEN; // crossing at a right angle\n      const ns = nc * 4 + nd, ng = g + cost;\n      if (ng < best[ns]) { best[ns] = ng; prev[ns] = st; h.push(ng + HW * (Math.abs(ti - ni) + Math.abs(tj - nj)), ns); }\n    }\n  }\n  return null;\n}\n// Collapse grid cells to corner points.\nfunction corners(cells) {\n  const pts = cells.map(([i, j]) => [cx(i), cy(j)]);\n  const out = [pts[0]];\n  for (let k = 1; k < pts.length - 1; k++) {\n    const [a, b, c] = [out[out.length - 1], pts[k], pts[k + 1]];\n    if (!((a[0] === b[0] && b[0] === c[0]) || (a[1] === b[1] && b[1] === c[1]))) out.push(b);\n  }\n  out.push(pts[pts.length - 1]);\n  return out;\n}\nfunction rounded(pts, r = 10) {\n  let d = `M${pts[0][0]},${pts[0][1]}`;\n  for (let k = 1; k < pts.length - 1; k++) {\n    const [p, q, n] = [pts[k - 1], pts[k], pts[k + 1]];\n    const l1 = Math.hypot(q[0] - p[0], q[1] - p[1]), l2 = Math.hypot(n[0] - q[0], n[1] - q[1]);\n    const rr = Math.min(r, l1 / 2, l2 / 2);\n    const a = [q[0] - (q[0] - p[0]) / l1 * rr, q[1] - (q[1] - p[1]) / l1 * rr];\n    const b = [q[0] + (n[0] - q[0]) / l2 * rr, q[1] + (n[1] - q[1]) / l2 * rr];\n    d += ` L${a[0]},${a[1]} Q${q[0]},${q[1]} ${b[0]},${b[1]}`;\n  }\n  const z = pts[pts.length - 1];\n  return d + ` L${z[0]},${z[1]}`;\n}\nfunction markLine(pts) {\n  for (let k = 0; k < pts.length - 1; k++) {\n    const [x1, y1] = pts[k], [x2, y2] = pts[k + 1];\n    if (y1 === y2) for (let i = Math.min(ci(x1), ci(x2)); i <= Math.max(ci(x1), ci(x2)); i++) useH[cj(y1) * GW + i] = 1;\n    else for (let j = Math.min(cj(y1), cj(y2)); j <= Math.max(cj(y1), cj(y2)); j++) useV[j * GW + ci(x1)] = 1;\n  }\n}\nconst labelW = (e) => e.kind === 'flow' ? [...e.label].length * 8.2 + 18 : [...e.label].length * 7.4 + 12;\nfunction placeLabel(e, pts) {\n  if (!e.label) return null;\n  const w = labelW(e), h = 26, segs = [];\n  for (let k = 0; k < pts.length - 1; k++) {\n    const [x1, y1] = pts[k], [x2, y2] = pts[k + 1];\n    segs.push({ x1, y1, x2, y2, len: Math.abs(x2 - x1) + Math.abs(y2 - y1), hz: y1 === y2 });\n  }\n  segs.sort((p, q) => (q.hz - p.hz) || (q.len - p.len));\n  for (const sg of segs) {\n    const steps = Math.max(1, Math.floor(sg.len / G));\n    for (let t = 0; t <= steps; t++) {\n      const f = 0.5 + (t % 2 ? 1 : -1) * Math.ceil(t / 2) / (steps + 1);\n      if (f < 0.1 || f > 0.9) continue;\n      const mx = sg.x1 + (sg.x2 - sg.x1) * f, my = sg.y1 + (sg.y2 - sg.y1) * f;\n      // the label sits on its own line; the rest of the box must be free\n      const cands = sg.hz ? [[mx - w / 2, my - h - 9], [mx - w / 2, my + 9]] : [[mx + 10, my - h / 2], [mx - w - 10, my - h / 2]];\n      for (const [x, y] of cands) if (rectFree(x, y, w, h)) { blockRect(x, y, w, h, 6, labelMask); return { x, y, w, h }; }\n    }\n  }\n  if (e.kind !== 'flow') return null;\n  // a flow step number must always show: longest horizontal segment, clear of cards\n  const sg = segs.find((q) => q.hz) || segs[0];\n  const x = (sg.x1 + sg.x2) / 2 - w / 2, y = sg.y1 - h - 9;\n  blockRect(x, y, w, h, 6, labelMask);\n  return { x, y, w, h };\n}\nfor (const e of edgeList) for (const end of ['s', 't']) {\n  const st = stubOf(e, end);\n  // other lines may cross a stub at a right angle but never run along it\n  for (let i = Math.min(ci(st.x0), ci(st.x1)); i <= Math.max(ci(st.x0), ci(st.x1)); i++) useH[cj(st.y) * GW + i] = 1;\n}\n// Routes depend only on the structure (which nodes, where, which lines), not on status,\n// so they are cached in the workflow's static data and recomputed only when it changes.\nlet ROUTES = [];\nlet routeCache = null;\ntry { routeCache = $getWorkflowStaticData('global'); } catch (e) {}\nconst routeKey = JSON.stringify([all.map((n) => [n.id, n.x, n.y]), EDGES, CANVAS_W, CANVAS_H, 'r4']);\nif (view === 'table') {\n  // the table view does not draw lines\n} else if (routeCache && routeCache.routeKey === routeKey && Array.isArray(routeCache.routes)) {\n  ROUTES = routeCache.routes;\n} else for (const e of edgeList) {\n  const A = nodes[e.a], B = nodes[e.b];\n  const sx = e.sd[0] === 'R' ? A.x + W : A.x, tx = e.sd[1] === 'R' ? B.x + W : B.x;\n  const sOut = (e.sd[0] === 'R' ? 1 : -1) * e.sstub, tOut = (e.sd[1] === 'R' ? 1 : -1) * e.tstub;\n  const si = ci(sx + sOut), sj = cj(e.sy), ti = ci(tx + tOut), tj = cj(e.ty);\n  const sdir = e.sd[0] === 'R' ? 0 : 2, tdir = e.sd[1] === 'R' ? 2 : 0;  // arrive moving toward the card\n  const cells = astar(si, sj, ti, tj, sdir, tdir);\n  let pts;\n  if (cells) pts = [[sx, e.sy], ...corners(cells), [tx, e.ty]];\n  else pts = [[sx, e.sy], [cx(si), e.sy], [cx(ti), e.ty], [tx, e.ty]];\n  pts = pts.filter((p, k) => k === 0 || p[0] !== pts[k - 1][0] || p[1] !== pts[k - 1][1]);\n  markLine(pts);\n  const lab = placeLabel(e, pts);\n  ROUTES.push({ a: e.a, b: e.b, label: e.label, kind: e.kind, d: rounded(pts), lab, ok: !!cells });\n}\nif (routeCache && view !== 'table' && routeCache.routeKey !== routeKey) { routeCache.routeKey = routeKey; routeCache.routes = ROUTES; }\n\n// Wrap text into at most `lines` lines of about `n` characters (Thai has few spaces).\nfunction wrap(text, n, lines) {\n  const words = String(text).split(' '), out = [];\n  let cur = '';\n  for (const w of words) {\n    if ((cur + ' ' + w).trim().length <= n) { cur = (cur + ' ' + w).trim(); continue; }\n    if (cur) out.push(cur);\n    cur = w;\n    while (cur.length > n) { out.push(cur.slice(0, n)); cur = cur.slice(n); }\n  }\n  if (cur) out.push(cur);\n  if (out.length > lines) { out.length = lines; out[lines - 1] = cut(out[lines - 1], n - 1) + '…'; }\n  return out;\n}\nfunction catSummary(ks) {\n  const bad = ks.filter((k) => k === 'bad').length, warn = ks.filter((k) => k === 'warn').length;\n  return bad ? `● ผิดปกติ ${bad}/${ks.length}` : warn ? `● เฝ้าระวัง ${warn}/${ks.length}` : `● ปกติ ${ks.length}/${ks.length}`;\n}\n\nfunction canvasPage() {\n  const frameSvg = [{ x: hx, y: hy, w: hw, h: hh, color: '#8b95a5', dashed: true, title: 'เครื่อง N.O.R.A.S. · VM ของ Docker Desktop (desktop-linux)', host: true }, ...frames].map((f) => `\n    <g class=\"frame${f.dashed ? ' dashed' : ''}\">\n      <rect x=\"${f.x}\" y=\"${f.y}\" width=\"${f.w}\" height=\"${f.h}\" rx=\"14\" style=\"--fc:${f.color}\"/>\n      <text x=\"${f.x + 20}\" y=\"${f.y + 38}\" style=\"fill:${f.color}\">${esc(f.title)}${f.host ? '' : ` · ${f.count} รายการ`}</text>\n    </g>`).join('') + cats.map((c) => {\n      const ks = c.items.map((id) => nodes[id].st.k);\n      return `\n    <g class=\"cat\" data-items=\"${esc(c.items.join(','))}\">\n      <rect x=\"${c.x}\" y=\"${c.y}\" width=\"${c.w}\" height=\"${c.h}\" rx=\"12\" style=\"--fc:${c.color}\"/>\n      <text class=\"ct\" x=\"${c.x + 16}\" y=\"${c.y + 30}\">${esc(c.title)}</text>\n      <text class=\"cs\" x=\"${c.x + c.w - 16}\" y=\"${c.y + 30}\" text-anchor=\"end\">${catSummary(ks)}</text>\n    </g>`; }).join('');\n  const edges = ROUTES.map((r) => {\n    const l = r.lab;\n    const lab = l ? (r.kind === 'flow'\n      ? `<g class=\"lab\"><rect x=\"${l.x}\" y=\"${l.y}\" width=\"${l.w}\" height=\"${l.h}\" rx=\"13\"/><text x=\"${l.x + l.w / 2}\" y=\"${l.y + 18}\" text-anchor=\"middle\">${esc(r.label)}</text></g>`\n      : `<g class=\"lab2\"><rect x=\"${l.x}\" y=\"${l.y}\" width=\"${l.w}\" height=\"${l.h}\" rx=\"6\"/><text x=\"${l.x + l.w / 2}\" y=\"${l.y + 18}\" text-anchor=\"middle\">${esc(r.label)}</text></g>`) : '';\n    return `<g class=\"e e-${r.kind}\" data-a=\"${esc(r.a)}\" data-b=\"${esc(r.b)}\" data-routed=\"${r.ok ? 1 : 0}\"><path d=\"${r.d}\" marker-end=\"url(#a-${r.kind})\"/>${lab}</g>`;\n  }).join('');\n  const cards = all.map((n) => `\n    <g class=\"node st-${n.st.k}\" transform=\"translate(${n.x},${n.y})\" tabindex=\"0\" data-id=\"${esc(n.id)}\"\n       data-name=\"${esc(n.name)}\" data-cat=\"${esc(n.cat)}\" data-container=\"${esc(n.container)}\" data-group=\"${esc(n.group)}\" data-role=\"${esc(n.role)}\" data-image=\"${esc(n.image)}\" data-nets=\"${esc(n.nets)}\" data-ports=\"${esc(n.ports)}\" data-status=\"${esc(n.st.text)}\">\n      <title>${esc(n.name)} — ${esc(n.st.text)}</title>\n      <rect class=\"card\" width=\"${W}\" height=\"${H}\" rx=\"12\"/>\n      <rect class=\"stripe\" width=\"7\" height=\"${H}\" rx=\"3\" style=\"fill:${n.color}\"/>\n      <circle class=\"dot\" cx=\"${W - 22}\" cy=\"24\" r=\"8\"/>\n      <text class=\"nm\" x=\"22\" y=\"32\">${esc(cut(n.name, 24))}</text>\n      ${wrap(n.role, 36, 2).map((t, i) => `<text class=\"rl\" x=\"22\" y=\"${56 + i * 19}\">${esc(t)}</text>`).join('')}\n      <text class=\"sl\" x=\"22\" y=\"${H - 12}\">${esc(cut(n.st.text, 40))}</text>\n    </g>`).join('');\n  const marker = (k) => `<marker id=\"a-${k}\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"m-${k}\"/></marker>`;\n  const kinds = [['flow', 'ลำดับ alert', 'var(--flow)'], ['data', 'ข้อมูล', 'var(--data)'], ['repl', 'replication', 'var(--repl)'], ['mon', 'การตรวจ', 'var(--mon)'], ['probe', 'n8n ตรวจ', 'var(--probe)']];\n  const toggles = kinds.map(([k, l, c]) => `<label><input type=\"checkbox\" data-kind=\"${k}\"${k === 'mon' || k === 'probe' ? '' : ' checked'}><span class=\"sw\" style=\"background:${c}\"></span>${l}</label>`).join('');\n  const navHtml = frames.map((f) => `<div class=\"nf\"><button class=\"nfb\" data-bb=\"${f.x},${f.y},${f.w},${f.h}\" style=\"color:${f.color}\">${esc(f.title)}</button>${\n    cats.filter((c) => c.frame === f.title).map((c) => `<button class=\"nc\" data-bb=\"${c.x},${c.y},${c.w},${c.h}\" data-items=\"${esc(c.items.join(','))}\"><span class=\"nd\"></span>${esc(c.title)} <em>${c.items.length}</em></button>`).join('')}</div>`).join('');\n  const netList = Object.keys(nets).sort().map((n) => `<li><code>${esc(n)}</code> <span>(${nets[n].length})</span> — ${esc(nets[n].join(', '))}</li>`).join('');\n\n  const css = CSS + `\nheader{position:fixed;inset:0 0 auto 0;z-index:3;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line)}\nheader h1{font-size:17px;margin:0}header .sub{color:var(--mute);font-size:12px}\n.chip{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}.c-ok{color:var(--ok);background:var(--okbg)}.c-bad{color:var(--bad);background:var(--badbg)}.c-warn{color:var(--warn);background:var(--warnbg)}\n.tg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mute)}.tg label{display:flex;gap:4px;align-items:center;cursor:pointer}\n.sw{display:inline-block;width:16px;height:3px;border-radius:2px}\n.tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}.tools button,.tools a,.tools select{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:3px 10px;cursor:pointer;text-decoration:none}\n.err{position:fixed;top:70px;left:16px;right:16px;z-index:5;background:var(--badbg);color:var(--bad);border:1px solid var(--bad);border-radius:10px;padding:10px 14px;font-weight:600}\n#cv{position:fixed;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}#cv.grab{cursor:grabbing}\n.frame rect{fill:var(--fc);fill-opacity:.05;stroke:var(--fc);stroke-opacity:.55;stroke-width:2}.frame.dashed rect{fill-opacity:.02;stroke-dasharray:10 7}.frame text{font-size:22px;font-weight:800}\n.cat rect{fill:var(--card);fill-opacity:.55;stroke:var(--fc);stroke-opacity:.35;stroke-width:1.5}.ct{font-size:17px;font-weight:700;fill:var(--fg)}.cs{font-size:14px;font-weight:600;fill:var(--ok)}.cat.c-bad .cs{fill:var(--bad)}.cat.c-warn .cs{fill:var(--warn)}\n.e path{fill:none;stroke:var(--data);stroke-width:2;stroke-opacity:.8}.e-flow path{stroke:var(--flow);stroke-width:3.2;stroke-opacity:1}.e-repl path{stroke:var(--repl);stroke-dasharray:6 4;stroke-width:2}\n.e-mon path{stroke:var(--mon);stroke-dasharray:2 4}.e-probe path{stroke:var(--probe);stroke-dasharray:4 4;stroke-opacity:.7}\n.m-flow{fill:var(--flow)}.m-data{fill:var(--data)}.m-repl{fill:var(--repl)}.m-mon{fill:var(--mon)}.m-probe{fill:var(--probe)}\n.lab rect{fill:var(--flow)}.lab text{fill:#fff;font-size:13.5px;font-weight:700}.lab2 rect{fill:var(--card);stroke:var(--line)}.lab2 text{fill:var(--mute);font-size:12.5px}\nsvg.focus .e{opacity:.12}svg.focus .e.hi{opacity:1}svg.focus .e.hi path{stroke-width:3.6}\nsvg.hide-flow .e-flow,svg.hide-data .e-data,svg.hide-repl .e-repl,svg.hide-mon .e-mon,svg.hide-probe .e-probe{display:none}\n.node{cursor:pointer}.node .card{fill:var(--card);stroke:var(--line);stroke-width:1.5;filter:drop-shadow(0 1px 2px rgba(0,0,0,.12))}\n.node:hover .card,.node.sel .card{stroke:var(--fg)}\n.st-ok .card{stroke:var(--ok)}.st-bad .card{stroke:var(--bad);stroke-width:2.5}.st-warn .card{stroke:var(--warn);stroke-dasharray:5 4}\n.dot{fill:var(--mute)}.st-ok .dot{fill:var(--ok)}.st-bad .dot{fill:var(--bad)}.st-warn .dot{fill:var(--warn)}\n.nm{font-size:19px;font-weight:700;fill:var(--fg)}.rl{font-size:14.5px;fill:var(--mute)}.sl{font-size:13.5px;font-weight:600;fill:var(--mute)}.st-ok .sl{fill:var(--ok)}.st-bad .sl{fill:var(--bad)}.st-warn .sl{fill:var(--warn)}\n#info{position:fixed;right:16px;bottom:16px;z-index:4;width:min(400px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 6px 24px rgba(0,0,0,.18)}\n#info[hidden]{display:none}#info h3{margin:0 0 2px;font-size:16px}#info .g{color:var(--mute);font-size:12px;margin-bottom:8px}#info dl{margin:0;display:grid;grid-template-columns:82px 1fr;gap:4px 8px;font-size:13px}#info dt{color:var(--mute)}#info dd{margin:0;word-break:break-word}\n#info button{position:absolute;top:8px;right:10px;border:0;background:none;color:var(--mute);font-size:18px;cursor:pointer}\n.box{position:fixed;left:16px;bottom:16px;z-index:2;max-width:min(520px,calc(100% - 32px));max-height:45vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:12.5px}\n.box summary{cursor:pointer;font-weight:700;font-size:13px}.box ol,.box ul{margin:4px 0 6px;padding-left:18px}.box li span{color:var(--mute)}\n#nav{position:fixed;left:12px;top:var(--top,84px);z-index:2;width:260px;max-height:calc(100% - var(--top,84px) - 70px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}\n#nav h2{font-size:13px;margin:4px 8px 6px;color:var(--mute)}#nav button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;border:0;background:none;color:var(--fg);border-radius:8px;padding:6px 8px;cursor:pointer}\n#nav button:hover{background:var(--bg)}.nfb{font-weight:800 !important;font-size:13.5px}.nc{font-size:14px;padding-left:18px !important}.nc em{margin-left:auto;color:var(--mute);font-style:normal;font-size:12px}\n.nd{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}.nc.c-bad .nd{background:var(--bad)}.nc.c-warn .nd{background:var(--warn)}\n#navt{display:none}\n.ph{display:flex;align-items:center;gap:8px}.ph h2{flex:1}\n.pmin{flex:none;width:28px;height:28px;border:1px solid var(--line) !important;border-radius:8px !important;background:var(--bg) !important;color:var(--fg);font:700 16px/1 system-ui;cursor:pointer;padding:0 !important;display:inline-flex !important;justify-content:center;align-items:center}\n.panel.collapsed .pbody{display:none}.panel.collapsed{width:auto !important;max-width:calc(100% - 24px);padding:6px 8px 6px 12px !important}.panel.collapsed h2{margin:2px 0 !important}\n#nav .pmin{width:28px;padding:0}#nav .ph h2{margin:4px 8px 6px}\n#probs.collapsed.has-bad{background:var(--badbg)}#probs.collapsed.has-bad h2{color:var(--bad)}\n#probs{position:fixed;right:12px;top:var(--top,84px);z-index:3;width:min(380px,calc(100% - 24px));max-height:calc(55% - 40px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:0 4px 16px rgba(0,0,0,.12)}\n#probs h2{font-size:14px;margin:6px 0}#probs small{font-weight:400;color:var(--mute)}#probs ul{list-style:none;margin:0 0 8px;padding:0}\n#probs li{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-top:1px solid var(--line);font-size:13.5px;cursor:pointer}#probs li:first-child{border-top:0}\n#probs li b{white-space:nowrap}#probs li .t{color:var(--mute);font-size:12px;white-space:nowrap;margin-right:6px}#probs .none{color:var(--ok);cursor:default}\n#probs .pd{width:10px;height:10px;border-radius:50%;margin-top:5px;flex:none;background:var(--bad)}#probs .pd.warn{background:var(--warn)}#probs .pd.ok{background:var(--ok)}\n#probs.has-bad{border-color:var(--bad);box-shadow:0 0 0 2px var(--badbg)}\n@media (max-width:900px){#nav{display:none}#nav.open{display:block}#navt{display:inline-block}}\n@media (max-width:700px){.box{display:none}}`;\n\n  const script = `\n(function(){\nvar svg=document.getElementById('cv'),hdr=document.querySelector('header');\nvar full=[0,0,${CANVAS_W},${CANVAS_H}],vb,IDS=${JSON.stringify(all.map((n) => n.id).sort().join(','))};\nfunction set(){svg.setAttribute('viewBox',vb.join(' '));}\nvar nav=document.getElementById('nav');\nfunction leftPad(){return nav&&getComputedStyle(nav).display!=='none'&&window.innerWidth>900&&!nav.classList.contains('collapsed')?nav.offsetWidth+24:0;}\n// Show a canvas box [x,y,w,h] in the free area (below the header, right of the side list).\nfunction zoomTo(b,maxScale){var hh=hdr.offsetHeight,lp=leftPad(),r=svg.getBoundingClientRect(),aw=r.width-lp,ah=r.height-hh;\n var s=Math.max(b[2]/aw,b[3]/ah)*1.06;if(maxScale)s=Math.max(s,1/maxScale);\n vb=[b[0]-(aw*s-b[2])/2-lp*s,b[1]-(ah*s-b[3])/2-hh*s,r.width*s,r.height*s];set();}\nfunction fit(){zoomTo(full);}\n// Start readable: if the whole canvas would be too small to read, start at about 85 % from the top left.\nfunction readable(){var hh=hdr.offsetHeight,lp=leftPad(),r=svg.getBoundingClientRect(),aw=r.width-lp,ah=r.height-hh;\n var s=Math.max(full[2]/aw,full[3]/ah)*1.06;if(1/s>=0.62){fit();return;}s=1/0.85;vb=[-lp*s,-hh*s+10,r.width*s,r.height*s];set();}\ndocument.documentElement.style.setProperty('--top',(hdr.offsetHeight+10)+'px');\ndocument.querySelectorAll('#nav button[data-bb]').forEach(function(b){b.onclick=function(){zoomTo(b.dataset.bb.split(',').map(Number),1.1);if(window.innerWidth<=900)nav.classList.remove('open');};});\nvar navt=document.getElementById('navt');if(navt)navt.onclick=function(){nav.classList.toggle('open');};\nfunction catStatus(){document.querySelectorAll('[data-items]').forEach(function(el){var ids=el.dataset.items.split(','),bad=0,warn=0;\n ids.forEach(function(id){var n=document.querySelector('.node[data-id=\"'+id+'\"]');if(!n)return;if(n.classList.contains('st-bad'))bad++;else if(n.classList.contains('st-warn'))warn++;});\n el.classList.toggle('c-bad',bad>0);el.classList.toggle('c-warn',!bad&&warn>0);\n var cs=el.querySelector('.cs');if(cs)cs.textContent=bad?'● ผิดปกติ '+bad+'/'+ids.length:warn?'● เฝ้าระวัง '+warn+'/'+ids.length:'● ปกติ '+ids.length+'/'+ids.length;});}\ncatStatus();\n// ---- minimize / restore the side panels (state kept in the URL hash) ----\nvar collapsed={};\nfunction setCollapsed(id,on){var el=document.getElementById(id);if(!el)return;collapsed[id]=on;el.classList.toggle('collapsed',on);\n var b=el.querySelector('.pmin');if(b){b.textContent=on?'+':'−';b.setAttribute('aria-expanded',on?'false':'true');b.title=on?'ขยาย':'ย่อ';}}\ndocument.querySelectorAll('.pmin').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();setCollapsed(b.dataset.panel,!collapsed[b.dataset.panel]);};});\n// ---- problems panel + change history (kept in the URL hash across reloads) ----\nvar hist=[],KTH={ok:'ปกติ',warn:'เฝ้าระวัง',bad:'ผิดปกติ'};\nfunction nodeK(n){return n.classList.contains('st-bad')?'bad':n.classList.contains('st-warn')?'warn':'ok';}\nfunction snapshot(){var m={};document.querySelectorAll('.node').forEach(function(n){m[n.dataset.id]=nodeK(n);});return m;}\nfunction li(dotK,parts,id){var e=document.createElement('li');var d=document.createElement('span');d.className='pd '+dotK;e.appendChild(d);var t=document.createElement('div');\n parts.forEach(function(p){var x=document.createElement(p[0]);x.textContent=p[1];if(p[2])x.className=p[2];t.appendChild(x);t.appendChild(document.createTextNode(' '));});e.appendChild(t);\n if(id)e.onclick=function(){var n=document.querySelector('.node[data-id=\"'+id+'\"]');if(n){var m=n.getAttribute('transform').match(/translate[(]([-0-9.]+),([-0-9.]+)[)]/);zoomTo([+m[1]-80,+m[2]-80,480,272],1.2);show(n);}};return e;}\nfunction renderProblems(){var pl=document.getElementById('plist');pl.textContent='';var c=0;\n document.querySelectorAll('.node.st-bad,.node.st-warn').forEach(function(n){c++;pl.appendChild(li(nodeK(n),[['b',n.dataset.name],['span',n.dataset.cat+' · '+n.dataset.status]],n.dataset.id));});\n if(!c){var e=document.createElement('li');e.className='none';e.textContent='✓ ทุกระบบปกติ';pl.appendChild(e);}\n document.getElementById('pcount').textContent=c?'('+c+')':'';document.getElementById('probs').classList.toggle('has-bad',c>0);}\nfunction renderHist(){var hl=document.getElementById('hlist');hl.textContent='';\n if(!hist.length){var e=document.createElement('li');e.className='none';e.textContent='ยังไม่มีการเปลี่ยนแปลง';hl.appendChild(e);return;}\n hist.slice().reverse().forEach(function(h){hl.appendChild(li(h[3],[['span',h[0],'t'],['b',h[1]],['span',KTH[h[2]]+' → '+KTH[h[3]]]],h[1]));});}\nfunction diff(before,after){var t=new Date().toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour12:false});\n Object.keys(after).forEach(function(id){if(before[id]&&before[id]!==after[id])hist.push([t,id,before[id],after[id]]);});if(hist.length>12)hist=hist.slice(-12);renderHist();}\nfunction pt(e){var p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}\nfunction zoom(f,cx,cy){vb[0]=cx-(cx-vb[0])*f;vb[1]=cy-(cy-vb[1])*f;vb[2]*=f;vb[3]*=f;set();}\nvar drag=null;\n// Drag pans from anywhere (cards too) and never selects text; a click without movement\n// still opens a card. 2026-11-30 (user request: left-drag must not highlight text).\nvar noClick=false;\nsvg.addEventListener('pointerdown',function(e){if(e.button!==0)return;e.preventDefault();noClick=false;var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges();\n drag={x:e.clientX,y:e.clientY,v:vb.slice(),k:1/svg.getScreenCTM().a,id:e.pointerId,moved:false};});\nsvg.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;\n if(!drag.moved){if(dx*dx+dy*dy<16)return;drag.moved=true;svg.classList.add('grab');try{svg.setPointerCapture(drag.id);}catch(_){}}\n vb[0]=drag.v[0]-dx*drag.k;vb[1]=drag.v[1]-dy*drag.k;set();});\nsvg.addEventListener('click',function(e){if(noClick){noClick=false;e.stopPropagation();e.preventDefault();}},true);\nsvg.addEventListener('selectstart',function(e){e.preventDefault();});\nfunction end(){if(drag&&drag.moved)noClick=true;drag=null;svg.classList.remove('grab');}\nsvg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);\nsvg.addEventListener('wheel',function(e){e.preventDefault();var p=pt(e);zoom(e.deltaY>0?1.12:1/1.12,p.x,p.y);},{passive:false});\ndocument.getElementById('zin').onclick=function(){zoom(1/1.25,vb[0]+vb[2]/2,vb[1]+vb[3]/2);};\ndocument.getElementById('zout').onclick=function(){zoom(1.25,vb[0]+vb[2]/2,vb[1]+vb[3]/2);};\ndocument.getElementById('zfit').onclick=fit;\ndocument.getElementById('zread').onclick=readable;\ndocument.querySelectorAll('input[data-kind]').forEach(function(cb){function apply(){svg.classList.toggle('hide-'+cb.dataset.kind,!cb.checked);}apply();cb.addEventListener('change',apply);});\nvar info=document.getElementById('info'),sel=null;\nfunction show(n){if(sel)sel.classList.remove('sel');sel=n;n.classList.add('sel');var d=n.dataset;svg.classList.add('focus');\n document.querySelectorAll('.e').forEach(function(e){e.classList.toggle('hi',e.dataset.a===d.id||e.dataset.b===d.id);});\n ['name','cat','container','group','role','image','nets','ports','status'].forEach(function(k){document.getElementById('i-'+k).textContent=d[k];});info.hidden=false;}\ndocument.querySelectorAll('.node').forEach(function(n){n.addEventListener('click',function(){show(n);});n.addEventListener('keydown',function(e){if(e.key==='Enter')show(n);});});\ndocument.getElementById('iclose').onclick=function(){info.hidden=true;if(sel)sel.classList.remove('sel');svg.classList.remove('focus');};\nvar rf=document.getElementById('rf'),tst=document.getElementById('t-st'),timer=null,left=0,busy=false,mode='fetch';\nfunction stamp(t){tst.textContent=t;}\nfunction saveView(){var k=[];document.querySelectorAll('input[data-kind]').forEach(function(cb){if(cb.checked)k.push(cb.dataset.kind);});\n var h='v='+vb.map(function(n){return Math.round(n);}).join(',')+'&rf='+rf.value+'&k='+k.join(',')+(sel&&!info.hidden?'&sel='+encodeURIComponent(sel.dataset.id):'')+'&m='+mode\n  +'&c='+Object.keys(collapsed).filter(function(k){return collapsed[k];}).join(',')\n  +'&ps='+encodeURIComponent(Object.entries(snapshot()).filter(function(e){return e[1]!=='ok';}).map(function(e){return e[0]+':'+e[1];}).join(','))\n  +'&h='+encodeURIComponent(hist.map(function(h){return h.join('~');}).join('|'));\n try{history.replaceState(null,'','#'+h);}catch(e){location.hash=h;}}\nfunction reloadPage(){saveView();location.reload();}\nfunction setChips(c){document.getElementById('c-ok').textContent='ปกติ '+c.ok;document.getElementById('c-warn').textContent='เฝ้าระวัง '+c.warn;document.getElementById('c-bad').textContent='ผิดปกติ '+c.bad;}\nfunction refresh(){if(mode==='reload'){reloadPage();return;}if(busy)return;busy=true;stamp('· กำลังตรวจ…');\n fetch('?view=status',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(j){\n  if(j.ids!==IDS){reloadPage();return;}  // a container was added/removed: redraw the structure\n  var before=snapshot();document.getElementById('t-now').textContent=j.time;setChips(j.cnt);\n  document.querySelectorAll('.node').forEach(function(n){var s=j.nodes[n.dataset.id];if(!s)return;\n   n.classList.remove('st-ok','st-bad','st-warn');n.classList.add('st-'+s.k);n.dataset.status=s.text;\n   n.querySelector('title').textContent=n.dataset.name+' — '+s.text;var sl=n.querySelector('.sl');sl.textContent=s.text.length>40?s.text.slice(0,39)+'…':s.text;});\n  catStatus();renderProblems();diff(before,snapshot());\n  if(sel&&!info.hidden)document.getElementById('i-status').textContent=sel.dataset.status;\n  stamp('');busy=false;left=+rf.value;}).catch(function(){busy=false;mode='reload';reloadPage();});}\nfunction tick(){var iv=+rf.value;if(!iv){stamp('');return;}left--;if(left<=0)refresh();else if(!busy)stamp('· รีเฟรชใน '+left+' วิ');}\nfunction arm(){clearInterval(timer);left=+rf.value;stamp('');if(left)timer=setInterval(tick,1000);}\nrf.addEventListener('change',arm);document.getElementById('rnow').onclick=refresh;\ndocument.addEventListener('visibilitychange',function(){if(!document.hidden&&+rf.value)refresh();});\nreadable();\n(function(){var p={};location.hash.slice(1).split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0)p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));});\n if(p.v){var a=p.v.split(',').map(Number);if(a.length===4&&a.every(isFinite)&&a[2]>0&&a[3]>0){vb=a;set();}}\n if(p.rf&&rf.querySelector('option[value=\"'+p.rf+'\"]'))rf.value=p.rf;\n if(p.k!==undefined){var on=p.k.split(',');document.querySelectorAll('input[data-kind]').forEach(function(cb){cb.checked=on.indexOf(cb.dataset.kind)>=0;cb.dispatchEvent(new Event('change'));});}\n if(p.sel){var n=document.querySelector('.node[data-id=\"'+p.sel.replace(/\"/g,'')+'\"]');if(n)show(n);}\n if(p.m==='reload')mode='reload';\n if(p.c)p.c.split(',').forEach(function(id){if(id)setCollapsed(id,true);});\n if(p.h)hist=p.h.split('|').map(function(x){return x.split('~');}).filter(function(x){return x.length===4;});\n if(p.ps!==undefined){var prev={},cur=snapshot();Object.keys(cur).forEach(function(id){prev[id]='ok';});p.ps.split(',').forEach(function(x){var i=x.lastIndexOf(':');if(i>0)prev[x.slice(0,i)]=x.slice(i+1);});diff(prev,cur);}\n else renderHist();})();\nrenderProblems();\narm();\n})();`;\n\n  return head('NORAS โครงสร้าง') + `<style>${css}</style></head><body>\n<svg id=\"cv\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"ผังโครงสร้าง N.O.R.A.S.\">\n  <defs><pattern id=\"dots\" width=\"22\" height=\"22\" patternUnits=\"userSpaceOnUse\"><circle cx=\"1.5\" cy=\"1.5\" r=\"1.3\" style=\"fill:var(--dot)\"/></pattern>\n    ${['flow', 'data', 'repl', 'mon', 'probe'].map(marker).join('')}</defs>\n  <rect x=\"-5000\" y=\"-5000\" width=\"12000\" height=\"12000\" fill=\"url(#dots)\"/>\n  ${frameSvg}<g class=\"edges\">${edges}</g><g class=\"nodes\">${cards}</g>\n</svg>\n<header>\n  <div><h1>N.O.R.A.S. · ผังโครงสร้างโปรเจค</h1><div class=\"sub\">อ่านจากระบบจริงเมื่อ <span id=\"t-now\">${esc(nowText)}</span> <span id=\"t-st\"></span> · ${containers.length} container · ลากเพื่อเลื่อน · scroll เพื่อซูม · คลิกเพื่อดูรายละเอียด</div></div>\n  <span class=\"chip c-ok\" id=\"c-ok\">ปกติ ${cnt.ok}</span><span class=\"chip c-warn\" id=\"c-warn\">เฝ้าระวัง ${cnt.warn}</span><span class=\"chip c-bad\" id=\"c-bad\">ผิดปกติ ${cnt.bad}</span>\n  <div class=\"tg\">${toggles}</div>\n  <div class=\"tools\"><select id=\"rf\" title=\"รีเฟรชสถานะอัตโนมัติ\"><option value=\"0\">รีเฟรช: ปิด</option><option value=\"10\">ทุก 10 วิ</option><option value=\"30\" selected>ทุก 30 วิ</option><option value=\"60\">ทุก 1 นาที</option><option value=\"300\">ทุก 5 นาที</option></select><button id=\"rnow\" title=\"รีเฟรชตอนนี้\">⟳</button><button id=\"zin\" title=\"ขยาย\">＋</button><button id=\"zout\" title=\"ย่อ\">－</button><button id=\"zread\">ขนาดอ่านง่าย</button><button id=\"zfit\">ดูทั้งหมด</button><button id=\"navt\">หมวดหมู่</button><a href=\"?view=table\">ตาราง</a><a href=\"?view=flow\">ผังขั้นตอน</a></div>\n</header>\n${errBanner}\n<nav id=\"nav\" class=\"panel\"><div class=\"ph\"><h2>หมวดหมู่ (คลิกเพื่อไปดู)</h2><button class=\"pmin\" data-panel=\"nav\" title=\"ย่อ / ขยาย\" aria-expanded=\"true\">−</button></div><div class=\"pbody\">${navHtml}</div></nav>\n<section id=\"probs\" class=\"panel\"><div class=\"ph\"><h2>ระบบที่มีปัญหาตอนนี้ <span id=\"pcount\"></span></h2><button class=\"pmin\" data-panel=\"probs\" title=\"ย่อ / ขยาย\" aria-expanded=\"true\">−</button></div>\n<div class=\"pbody\"><ul id=\"plist\"></ul>\n<h2>ความเปลี่ยนแปลงล่าสุด <small>(ตั้งแต่เปิดหน้านี้)</small></h2><ul id=\"hlist\"><li class=\"none\">ยังไม่มีการเปลี่ยนแปลง</li></ul></div></section>\n<details class=\"box\"><summary>ลำดับการวิเคราะห์ alert และเครือข่าย</summary><ol>${FLOW.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><b>เครือข่าย Docker (อ่านจากระบบจริง)</b><ul>${netList}</ul></details>\n<aside id=\"info\" hidden><button id=\"iclose\" aria-label=\"ปิด\">×</button><h3 id=\"i-name\"></h3><div class=\"g\" id=\"i-group\"></div>\n<dl><dt>หมวด</dt><dd id=\"i-cat\"></dd><dt>หน้าที่</dt><dd id=\"i-role\"></dd><dt>สถานะ</dt><dd id=\"i-status\"></dd><dt>container</dt><dd id=\"i-container\"></dd><dt>image</dt><dd id=\"i-image\"></dd><dt>เครือข่าย</dt><dd id=\"i-nets\"></dd><dt>พอร์ต</dt><dd id=\"i-ports\"></dd></dl></aside>\n<script>${script}</script>\n</body></html>`;\n}\n\nfunction tablePage() {\n  const badge = (s) => `<span class=\"st ${s.k}\">${esc(s.text)}</span>`;\n  const groups = [...frames].sort((a, b) => (a.key === '__ext') - (b.key === '__ext')).map((f) => {\n    const fc = cats.filter((c) => c.frame === f.title);\n    return `<section class=\"group\"><h2 style=\"color:${f.color}\">${esc(f.title)}</h2><p class=\"proj\">${f.key === '__ext' ? 'ไม่ได้อยู่ใน Docker' : `Compose project: <code>${esc(f.key)}</code>`} · ${f.count} รายการ · ${fc.length} หมวด</p>\n    <table><thead><tr><th>ชื่อ</th><th>หน้าที่</th><th>สถานะ</th><th>เครือข่าย</th><th>พอร์ต</th></tr></thead><tbody>${fc.map((c) => `\n      <tr class=\"cr\"><td colspan=\"5\">${esc(c.title)} <span>· ${c.items.length} รายการ · ${catSummary(c.items.map((id) => nodes[id].st.k))}</span></td></tr>${c.items.map((id) => nodes[id]).map((n) => `\n      <tr><td><code>${esc(n.name)}</code><div class=\"small\">${esc(n.container)}</div></td><td>${esc(n.role)}<div class=\"small\">${esc(n.image)}</div></td><td>${badge(n.st)}</td><td class=\"small\">${esc(n.nets)}</td><td class=\"small\">${esc(n.ports)}</td></tr>`).join('')}`).join('')}\n    </tbody></table></section>`;\n  }).join('');\n  const css = CSS + `\nmain{max-width:1240px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 4px;font-size:24px}h2{margin:0;font-size:17px}.sub{color:var(--mute);margin:0 0 18px}\n.group{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;overflow-x:auto}.proj{color:var(--mute);margin:4px 0 10px;font-size:13px}\ntable{width:100%;border-collapse:collapse;min-width:900px}th,td{text-align:left;padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mute);border-top:0}\n.small{font-size:12px;color:var(--mute)}.st{display:inline-block;border-radius:10px;padding:2px 10px;font-size:12px}\n.st.ok{color:var(--ok);background:var(--okbg)}.st.bad{color:var(--bad);background:var(--badbg)}.st.warn{color:var(--warn);background:var(--warnbg)}\n.err{background:var(--badbg);color:var(--bad);border-radius:10px;padding:10px 14px;margin-bottom:16px}a{color:inherit}ul,ol{padding-left:20px}\n.cr td{background:var(--bg);font-weight:700;font-size:15px;padding-top:12px}.cr span{font-weight:500;font-size:13px;color:var(--mute)}\nbody{font-size:15px}code{font-size:14px}`;\n  return head('NORAS โครงสร้าง (ตาราง)') + `<style>${css}</style></head><body><main>\n<h1>N.O.R.A.S. · โครงสร้างโปรเจค</h1>\n<p class=\"sub\">อ่านจากระบบจริงเมื่อ ${esc(nowText)} · ${containers.length} container · ปกติ ${cnt.ok} · เฝ้าระวัง ${cnt.warn} · ผิดปกติ ${cnt.bad} · <a href=\"?view=canvas\">กลับไปหน้าผัง</a></p>\n${invError ? `<div class=\"err\">อ่านโครงสร้างจาก Docker ไม่ได้: ${esc(invError)}</div>` : ''}\n${groups}\n<section class=\"group\"><h2>เครือข่าย Docker</h2><ul>${Object.keys(nets).sort().map((n) => `<li><code>${esc(n)}</code> — ${esc(nets[n].join(', '))}</li>`).join('')}</ul></section>\n<section class=\"group\"><h2>ลำดับการวิเคราะห์ alert</h2><ol>${FLOW.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>\n</main></body></html>`;\n}\n\nreturn [{ json: { html: view === 'table' ? tablePage() : canvasPage(), ctype: 'text/html; charset=utf-8', containers: containers.length, ok: cnt.ok, warn: cnt.warn, bad: cnt.bad } }];\n"
+      }
+    },
+    {
+      "id": "138fbc02-bd77-40b7-b227-0e3b4f694fdc",
+      "name": "ส่งหน้าเว็บกลับ",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3200,
+        300
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.ctype }}"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "เปิดหน้าโครงสร้าง": {
+      "main": [
+        [
+          {
+            "node": "อ่านโครงสร้างจาก Docker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "อ่านโครงสร้างจาก Docker": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Hermes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Hermes": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · hermes-tools",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · hermes-tools": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Core",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Core": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Zabbix web",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Zabbix web": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · NetBox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · NetBox": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Loki",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Loki": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Fluent Bit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Fluent Bit": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Prometheus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Prometheus": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Grafana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Grafana": {
+      "main": [
+        [
+          {
+            "node": "ตรวจ · Oxidized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ตรวจ · Oxidized": {
+      "main": [
+        [
+          {
+            "node": "สร้างหน้าผัง",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "สร้างหน้าผัง": {
+      "main": [
+        [
+          {
+            "node": "ส่งหน้าเว็บกลับ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "active": false,
+  "pinData": {}
+}

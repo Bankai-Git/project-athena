@@ -1,0 +1,1 @@
+{"action":"block","message":"N.O.R.A.S. learning policy: web requests must not carry internal host names"}

@@ -1,0 +1,52 @@
+ Image noras/core:rust Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 655B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from core.Dockerfile
+#2 transferring dockerfile: 523B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/debian:13-slim
+#3 DONE 0.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 86B
+#4 transferring context: 110B done
+#4 DONE 0.0s
+
+#5 [1/3] FROM docker.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#5 resolve docker.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 0.0s done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 transferring context: 18.51MB 0.4s done
+#6 DONE 0.4s
+
+#7 [2/3] RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+#7 CACHED
+
+#8 [3/3] COPY dist/noras-core /usr/local/bin/noras-core
+#8 DONE 0.1s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 2.3s done
+#9 exporting manifest sha256:ab1dca5259f2cd45f2753339cccfad5427a5811db35071c03422abd8850870b8 0.0s done
+#9 exporting config sha256:866f6918a660b9c1e3828632b0d015bad3140d61bb0af89c8b0f477679310c7a 0.0s done
+#9 exporting attestation manifest sha256:9cfcf656114aa37103edf209b88ec76afb16bfc959da629989a09596900a3fec 0.0s done
+#9 exporting manifest list sha256:959bf9d7bb522eb67812b1ac2470720fb86908633ed75cd677bb25eb3598f1f6 0.0s done
+#9 naming to docker.io/noras/core:rust done
+#9 unpacking to docker.io/noras/core:rust
+#9 unpacking to docker.io/noras/core:rust 0.2s done
+#9 DONE 2.6s
+
+#10 resolving provenance for metadata file
+#10 DONE 0.0s
+ Image noras/core:rust Built 
+ Container noras-server-ubuntu-2-core-1 Recreate 
+ Container noras-server-ubuntu-2-core-1 Recreated 
+ Container noras-server-ubuntu-2-core-1 Starting 
+ Container noras-server-ubuntu-2-core-1 Started 
+06:30:23 core healthy; schema: 0018_cert_appeals learning.cert_appeals 
+06:30:23 make-up not opened (SKIP_MAKEUP=1)

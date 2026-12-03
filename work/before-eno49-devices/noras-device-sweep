@@ -1,0 +1,19 @@
+#!/bin/sh
+# N.O.R.A.S.: every minute (systemd timer) list who answers ARP on the device network, so devices
+# with a static address and devices that left are known too. Posts one snapshot to Core.
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CORE=http://127.0.0.1:8000/api/v1/devices/events
+token=$(cat /etc/noras/device-token 2>/dev/null) || exit 0
+[ "$(cat /sys/class/net/eno50/carrier 2>/dev/null)" = 1 ] || exit 0
+list=$(timeout 50 nmap -sn -n -e eno50 192.168.10.0/24 -oG - 2>/dev/null | awk '/Status: Up/{print $2}')
+items=""
+for ip in $list; do
+  [ "$ip" = 192.168.10.1 ] && continue
+  mac=$(ip neigh show "$ip" dev eno50 | awk '{for(i=1;i<=NF;i++) if($i=="lladdr") print $(i+1)}' | head -1)
+  [ -n "$mac" ] || continue
+  items="$items${items:+,}{\"mac\":\"$mac\",\"ip\":\"$ip\"}"
+done
+curl -sS -m 10 -o /dev/null -X POST "$CORE" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+  --data-binary "{\"event\":\"snapshot\",\"network\":\"192.168.10.0/24\",\"devices\":[$items]}" \
+  || logger -t noras-devices "Core did not take the snapshot"

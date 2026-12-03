@@ -1,0 +1,63 @@
+# noras — must be denied after the change
+noras globalmacro: ok
+noras hostmacro: ok
+noras interface_snmp: ok
+noras token: ok
+noras sessions: ok
+noras users.passwd: ok
+noras hosts.tls_psk: ok
+noras items.password: ok
+noras media_type.passwd: ok
+noras guacamole: ok
+# noras — must stay allowed
+noras public.events: ok
+noras learning: ok
+noras noras_zabbix: ok
+noras zabbix.events: ok
+noras zabbix.problem: ok
+noras users.username: ok
+noras hosts.host: ok
+noras items.key_: ok
+# noras_cache — must be denied after the change
+noras_cache globalmacro: ok
+noras_cache hostmacro: ok
+noras_cache interface_snmp: ok
+noras_cache token: ok
+noras_cache sessions: ok
+noras_cache users.passwd: ok
+noras_cache hosts.tls_psk: ok
+noras_cache items.password: ok
+noras_cache media_type.passwd: ok
+noras_cache guacamole: ok
+# noras_cache — must stay allowed
+noras_cache public.events: ok
+noras_cache learning: ok
+noras_cache noras_zabbix: ok
+noras_cache zabbix.events: ok
+noras_cache zabbix.problem: ok
+noras_cache users.username: ok
+noras_cache hosts.host: ok
+noras_cache items.key_: ok
+# netbox — must be denied after the change
+netbox users_token: ok
+netbox users_user.password: ok
+netbox django_session: ok
+netbox wireless_psk: ok
+# netbox — must stay allowed
+netbox dcim_device: ok
+netbox users_user.username: ok
+# netbox_cache — must be denied after the change
+netbox_cache users_token: ok
+netbox_cache users_user.password: ok
+netbox_cache django_session: ok
+netbox_cache wireless_psk: ok
+# netbox_cache — must stay allowed
+netbox_cache dcim_device: ok
+netbox_cache users_user.username: ok
+# role flags (criterion 1) and self-escalation (criterion 3)
+noras is_superuser: ok
+noras flags: true|true
+netbox flags: true|true
+# writes (Hermes is read-only after the change; nothing is committed here)
+noras write.events: ok
+netbox write.dcim: ok

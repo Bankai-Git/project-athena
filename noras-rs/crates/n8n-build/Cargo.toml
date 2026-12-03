@@ -1,0 +1,11 @@
+[package]
+name = "n8n-build"
+description = "Build the n8n workflow 'N.O.R.A.S. · โครงสร้างโปรเจค' and its flowchart"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+noras-common.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

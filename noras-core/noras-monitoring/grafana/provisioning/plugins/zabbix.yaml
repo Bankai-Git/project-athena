@@ -1,0 +1,7 @@
+apiVersion: 1
+
+# Enables the Grafana Zabbix app installed by GF_PLUGINS_PREINSTALL_SYNC.
+apps:
+  - type: alexanderzobnin-zabbix-app
+    org_id: 1
+    disabled: false

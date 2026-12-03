@@ -1,0 +1,13 @@
+// NORAS host (2026-11-30, user request): stop the endless "System policy prevents
+// Wi-Fi scans" prompt in the GNOME Remote Desktop session.
+// A remote session is not "local", so NetworkManager's default asks for an admin
+// password on every background scan (every ~15 s). Only the scan is allowed here:
+// connecting to a network, turning Wi-Fi on/off or changing system connections
+// still needs the admin password.
+// Install: sudo install -m 644 -o root -g root 50-noras-wifi-scan.rules /etc/polkit-1/rules.d/
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.wifi.scan" &&
+        subject.user == "thanawut") {
+        return polkit.Result.YES;
+    }
+});

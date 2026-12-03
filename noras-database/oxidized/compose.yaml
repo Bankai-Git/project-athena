@@ -1,0 +1,18 @@
+services:
+  oxidized:
+    image: oxidized/oxidized:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - ./oxidized/config:/home/oxidized/.config/oxidized:rw
+      - oxidized_data:/home/oxidized/.config/oxidized/data
+    networks:
+      - observability
+volumes:
+  oxidized_data:
+    name: noras-oxidized_oxidized_data
+networks:
+  observability:
+    external: true
+    name: noras_observability

@@ -1,0 +1,2 @@
+# N.O.R.A.S. (2026-11-30): user zabbix may run ONLY the OS-detection wrapper as root, no password.
+zabbix ALL=(root) NOPASSWD: /usr/local/sbin/noras-detect-os

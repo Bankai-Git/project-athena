@@ -1,0 +1,25 @@
+#!/bin/sh
+# N.O.R.A.S. (2026-11-30): what the host itself sees on its downlink eno49 (lldpd: CDP + LLDP) goes
+# to Core on every change and at least every 60 s, so Core knows the switch, port and VLAN even
+# when SNMP to the switch is down. Core keeps the map link, Zabbix items and NetBox from it.
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CORE=http://127.0.0.1:8000/api/v1/downlink/lldp
+TOKEN_FILE=${TOKEN_FILE:-/etc/noras/device-token}
+IFACE=eno49
+last=""; n=0
+while :; do
+  if ! out=$(lldpcli -f keyvalue show neighbors ports "$IFACE" details 2>&1); then
+    logger -t noras-downlink "lldpcli failed: $(printf '%s' "$out" | head -c 200)"; out=""; sleep 30; continue
+  fi
+  sum=$(printf '%s' "$out" | grep -v '\.age=' | sha256sum)
+  if [ "$sum" != "$last" ] || [ "$n" -ge 12 ]; then
+    token=$(cat "$TOKEN_FILE" 2>/dev/null) || token=""
+    if [ -n "$token" ] && printf '%s' "$out" | curl -sS -m 20 -o /dev/null -f -X POST "$CORE" \
+         -H "Authorization: Bearer $token" -H 'Content-Type: text/plain' --data-binary @-; then
+      [ "$sum" != "$last" ] && logger -t noras-downlink "reported: $(printf '%s\n' "$out" | grep -E '\.(via|chassis\.name|port\.(ifname|local)|vlan\.vlan-id)=' | tr '\n' ' ')"
+      last=$sum; n=0
+    fi
+  fi
+  n=$((n + 1)); sleep 5
+done

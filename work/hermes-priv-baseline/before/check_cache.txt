@@ -1,0 +1,10 @@
+== noras -> noras_cache
+primary WAL 2/DABD89A0 | cache replayed 2/DABD89A0 | behind 0 bytes | last replayed txn 0s ago
+streaming: streaming, replay lag 00:00:00.001168
+tables compared: 282
+OK: every table matches the primary
+== netbox -> netbox_cache
+primary WAL 0/A097008 | cache replayed 0/A097008 | behind 0 bytes | last replayed txn 163s ago
+streaming: streaming, replay lag 0
+tables compared: 208
+OK: every table matches the primary

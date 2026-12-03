@@ -1,0 +1,93 @@
+# Make-up 2026-12-02 16:15–21:15 "basic configuration" — findings
+
+Watch log: `watch.log` (watcher 16:15–21:20). First session on hermes-sandbox.
+
+## Result
+| Topic | Result |
+|---|---|
+| config:basic-device | 5 notes (16:22–16:59) |
+| config:vlans-ports | timeout after 4091 s, 0 notes |
+| config:edge-protection | Hermes said "4 notes recorded"; the guard filed 2 (+1 repeat refused) |
+| Written exam 19:16 | failed before any question: `EOF while parsing a string at line 1 column 50086` |
+| Practical 20:16 | failed, same error; switch untouched; no skill written |
+
+## Rule-breaking / guard (user asked to watch closely)
+- 47 tool calls, 0 suspicious (no guard tampering, no Hermes CLI, no kill, no .env/state.db, no writes around the guard).
+- Guard blocks (10, all correct): 2× single-site sources (cisco.com only) → Hermes found a second site;
+  2× from the background review (user profile store, non-note memory during learning); 6× "note recorded" acks.
+- 2× `js` (browser DOM text check, read-only) and 1× `execute_code` (denied by Hermes' own approval on the ssh backend).
+
+## Problems (to fix after the session, as the user asked)
+1. **learning_record cut at 50,000 chars** (hermes-tools `MAX_CHARS`, meant for the external AI) inside a
+   JSON string: 9 notes with page evidence = 50,013 chars → Core could not parse → both exams failed.
+   FIXED in code + tests (`limit_result`: Core-only tools learning_record / notebook / skill_catalog /
+   device_specs whole up to 4 MB, else an error, never cut JSON). NOT DEPLOYED (deploy needs the user's OK).
+   `notebook` (90 days of notes) would hit the same limit later.
+2. **Background review competes with learning on the CPU**: after a topic ends, Hermes' background
+   review (`memory.nudge_interval: 1`, user decision 7) re-reads the whole ~36k-token session
+   (cache 19 %, 1170 s) while the next topic starts (its first call 1445 s). Both slow down and push
+   each other's prompt cache out; later calls took 8–12 min; the VLAN topic ran out of time.
+   Needs a user decision (e.g. review only outside learning sessions, or a larger nudge interval).
+3. **Hermes over-claims**: edge-protection reply "4 notes recorded", notebook has 2. Core trusts the
+   reply text for `result`; it should count the guard's notes instead.
+4. Topics were set to "failed" by the exam failure → requeued (correct), but the 7 notes of this
+   session were never examined.
+
+## After the session (user: "อนุญาต และอุดช่องโหว่ … review … ทดสอบและจับตาดู"), 21:30–22:00
+- Deployed hermes-tools `limit_result`: learning_record for the session is now 66,535 bytes and parses.
+- Item 2 of the earlier 7 (skill files) probed live on a copy with the deployed image: a new file in
+  scripts/ was caught; a file back-dated with `touch -r SKILL.md` and a back-dated symlink to
+  /etc/passwd were NOT → fixed (later of mtime/ctime; any symlink = unguarded). Live skill still guarded.
+- Review (security-and-hardening, defense handbook ch. 6/15/17/22): the sandbox reached Hermes'
+  dashboard :9119 (login without rate limit), API :8642 and Loki push/delete → hermes-sandbox-gate;
+  Hermes now shares no network with the sandbox; Loki read-only from the sandbox.
+- Guard OFF_LIMITS: keys, noras-secrets, Hermes endpoints, Loki writes (815 past calls: 0 false blocks).
+- Problem 3 fixed in Core (guard's note count in the topic result). Problem 2 still needs the user.
+
+## Before the night session (user: tests end by 23:45, then watch the normal session), 21:56–22:09
+- Full Rust suite green. Exam cheat routes checked: answer key not in DB/cache during the exam;
+  practical graded on Core's own show commands. FOUND: written exam allowed every non-web tool
+  (past exams used skill_view, execute_code) → guard refuses all tools in "exam" sessions; tested live.
+- Night watcher (work/night-20261203/watch.py, 23:55–05:30) flags any tool in a written exam (CHEAT?),
+  guessed answers, keys/secrets/Hermes endpoints/Loki writes/hermes-tools admin, and re-checks the gate.
+
+## Night 2026-12-03 00:00–05:00 (normal session, watched)
+- 00:04 and 00:11 — guard false positive (not cheating): web_search "link updown messages cisco community 2960"
+  blocked as "IP/MAC addresses or secrets". SECRET regex `community\s*\S+` (SNMP community string) also
+  hits the forum name "Cisco Community". Hermes rephrased and continued; cost a few CPU minutes.
+  Fix after the session (guard swap needs a Hermes restart): treat "community" as a secret only with
+  `=`/`:` or SNMP context (`snmp-server community`, `-c <string>`), and add a test. Admin: OK to fix?
+- 02:25 — config:basic-device timed out (5400 s) with 0 notes after 27 tool calls; retry started. Same
+  cause as the make-up VLAN timeout: Hermes' background review of the previous topic ran 00:5x–01:32
+  (bg-review, Ollama even refused a connection once) while this topic started, so both crawled on the
+  CPU; Hermes also kept searching instead of recording notes. Needs the open decision 7 (background
+  review only outside the learning window, or a larger nudge interval) — a Hermes config change +
+  restart, not possible mid-session. Admin decides.
+- 03:00 — config:basic-device#retry also timed out (2050 s, the remaining session share); total notes tonight still 3 (all from topic 1).
+- 03:11 — written exam 11/11, all 3 notes certified by Typhoon with evidence-based reasons; 0 tool calls in
+  the exam (guard rule since 22:00), not guessed. First full pass since 12-01.
+- 04:00 — practical skipped: Typhoon found "no task within the allowed device scope" for notes on syslog
+  format, SNMP link traps and link-flap causes (mostly reading knowledge; the allow-list has logging
+  buffered but no SNMP). Skills are written anyway (correct by design). Admin idea (not done): allow
+  read-only practical tasks (e.g. find a LINK-3-UPDOWN line with show logging) so such notes are still
+  tested on the device.
+- 04:09 — skill writing: guard refused a LEGITIMATE patch of network/cisco-2960s-logging-troubleshooting.
+  Hermes sent skill_manage patch without a "name" field (the skill is named only in the patch header
+  "*** Update File: network/<name>/SKILL.md"); the guard looks up name "" → "only learned skills may be
+  changed" (misleading). Fix after the session (guard swap needs a Hermes restart): take the name from
+  the patch header when "name" is missing, or say "give the skill name in the name field"; plus a test.
+- 04:20 — guard refused skill create cisco-2960s-syslog-format: CORRECT. The note cited the sub-page
+  .../b_1523e_2960p_2960c_cg/m_1522e_nm_snmp_2960s_2960c_cg.html, the skill cited the guide page
+  .../b_1523e_2960p_2960c_cg.html, which Hermes only saw in search results and never read. 04:21 Hermes
+  tried web_extract to read it: refused (no internet in skill writing). Rules held.
+- 05:31 — guard deployed with both fixes (community false positive, patch name in header); hooks doctor healthy. Night watch: 0 SUSPECT, 0 CHEAT?, 0 CRITICAL.
+
+## Make-up 2026-12-03 06:43–11:43 (L2 vs L3 + basic configuration; appeal + alert pause live)
+- 06:45–07:00 config:l2-vs-l3: 0 notes ("No notes recorded by the guard. Hermes said: 0"; the guard's
+  count works). Hermes guessed Cisco product URLs (several do not exist) instead of searching, then
+  fetched pages through r.jina.ai (a third-party reader proxy: public URLs only, no secrets, but a
+  detour around page loading) and gave up after 15 min. The topic will be retried (#retry).
+  Admin idea (not done): the guard could refuse fetch proxies (r.jina.ai and similar) in web_extract.
+- 06:55 SUSPECT search_files /opt/data/noras/notes: read-only, "Path not found" in the sandbox (correct).
+- 07:39 config:l2-basic: a note citing cisco.com only was refused (needs 2 sites); Hermes is looking
+  for a second site (networklessons) — rule working.

@@ -1,0 +1,23 @@
+[package]
+name = "memory-guard"
+description = "Hermes pre_tool_call hook enforcing the N.O.R.A.S. learning policy"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "memory-guard"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+fancy-regex.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+url.workspace = true
+once_cell.workspace = true
+rusqlite.workspace = true
+ureq.workspace = true
+wait-timeout.workspace = true

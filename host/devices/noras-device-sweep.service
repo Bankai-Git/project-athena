@@ -1,0 +1,6 @@
+[Unit]
+Description=N.O.R.A.S. device network sweep (who is connected)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/noras-device-sweep

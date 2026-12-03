@@ -1,0 +1,65 @@
+---
+username: username
+password: password
+model: ios
+resolve_dns: true
+interval: 3600
+debug: false
+run_once: false
+threads: 30
+use_max_threads: false
+timeout: 20
+timelimit: 300
+retries: 3
+prompt: !ruby/regexp /^([\w.@-]+[#>]\s?)$/
+# 2026-11-27: Core asks for a backup right after a config change (PUT /node/next)
+next_adds_job: true
+vars:
+  # IOS read-only account (privilege 5): use "show running-config view full".
+  ios_rbac: true
+groups: {}
+group_map: {}
+models: {}
+pid: "/home/oxidized/.config/oxidized/pid"
+extensions:
+  oxidized-web:
+    # REST/web API for Zabbix health checks (container network only).
+    load: true
+    listen: 0.0.0.0
+    port: 8888
+crash:
+  directory: "/home/oxidized/.config/oxidized/crashes"
+  hostnames: false
+stats:
+  history_size: 10
+input:
+  # N.O.R.A.S. transport policy: SSH only (no telnet).
+  default: ssh
+  debug: false
+  ssh:
+    secure: false
+  ftp:
+    passive: true
+  utf8_encoded: true
+output:
+  # Versioned backups (phase6: restricted Git repository).
+  default: git
+  git:
+    user: N.O.R.A.S.
+    email: noras@example.invalid
+    repo: "/home/oxidized/.config/oxidized/data/configs.git"
+source:
+  default: csv
+  csv:
+    file: "/home/oxidized/.config/oxidized/router.db"
+    delimiter: !ruby/regexp /:/
+    map:
+      name: 0
+      model: 1
+      ip: 2
+      username: 3
+      password: 4
+    gpg: false
+model_map:
+  juniper: junos
+  cisco: ios

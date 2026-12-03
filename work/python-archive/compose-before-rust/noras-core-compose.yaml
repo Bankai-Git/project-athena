@@ -1,0 +1,62 @@
+include:
+  - path: ./noras-monitoring/compose.yaml
+
+services:
+  core:
+    build:
+      context: ..
+      dockerfile: noras-core/Dockerfile
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000"]
+    restart: unless-stopped
+    env_file:
+      # ZABBIX_WEBHOOK_TOKEN and ZABBIX_TIMEZONE; copy from .env.example.
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${NORAS_DB_USER:?set database env}:${NORAS_DB_PASSWORD:?set database env}@postgres:5432/noras
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - database
+      - observability
+      # Internal link to Hermes in Container group SERVER UBUNTU 1 (replaces Tailscale).
+      - noras_link
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # N.O.R.A.S. AI chat bot on Discord (user decision 2026-11-25): talk to the AI about an
+  # alert in a thread of the chat channel. Same image as Core; one outbound WebSocket to
+  # the Discord gateway, no ports. Answers come straight from the external AI (Typhoon),
+  # with masked context and script-checked read-only data from hermes-tools.
+  discord-bot:
+    build:
+      context: ..
+      dockerfile: noras-core/Dockerfile
+    command: ["python", "-m", "app.chat.discord_bot"]
+    restart: unless-stopped
+    depends_on:
+      core:
+        condition: service_healthy
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${NORAS_DB_USER:?set database env}:${NORAS_DB_PASSWORD:?set database env}@postgres:5432/noras
+    networks:
+      - database
+      - noras_link
+
+networks:
+  database:
+    external: true
+    name: noras_database
+  observability:
+    external: true
+    name: noras_observability
+  noras_link:
+    external: true
+    name: noras_link

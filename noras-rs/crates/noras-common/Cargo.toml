@@ -1,0 +1,15 @@
+[package]
+name = "noras-common"
+description = "Shared helpers for the N.O.R.A.S. Rust services"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+chrono.workspace = true
+rand.workspace = true
+base64.workspace = true
+similar.workspace = true

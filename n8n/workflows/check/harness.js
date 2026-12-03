@@ -1,0 +1,10 @@
+const fs=require('fs'); const S=process.argv[2]; const view=process.argv[3]||'canvas';
+const inv=JSON.parse(fs.readFileSync(S+'/inv.json','utf8'));
+const js=fs.readFileSync(S+'/page.js','utf8');
+const $=(name)=>({first:()=>({json: name.includes('Docker')||name.includes('อ่านโครงสร้าง')? {statusCode:200,data:inv} : name.includes('เปิดหน้า')? {query:{view}} : {statusCode:200,data:'ok'}})});
+const $getWorkflowStaticData=()=>({});
+const t0=Date.now();
+const out=new Function('$','$getWorkflowStaticData',js)($,$getWorkflowStaticData);
+console.error('ms',Date.now()-t0);
+fs.writeFileSync(S+'/out-'+view+'.html', out[0].json.html||JSON.stringify(out[0].json));
+console.error('fails', globalThis.__fail||0);

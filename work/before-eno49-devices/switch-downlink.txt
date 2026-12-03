@@ -1,0 +1,43 @@
+! N.O.R.A.S. downlink (user decisions 2026-11-30): the NORAS host's eno49 is cabled to a switch
+! data port, which is an ACCESS port in the management VLAN 100. Management (192.168.100.0/24,
+! with the host's DHCP and NAT) then never mixes with the device network (VLAN 1, eno50).
+! Paste on the console (/dev/ttyUSB0, 9600 8N1). Replace <PORT> with the port the cable is in:
+!   on the NORAS host:  sudo lldpcli show neighbors ports eno49   (after host/downlink/install.sh)
+!   or on the switch:   show cdp neighbors        (the NORAS host appears once lldpd runs)
+!                       show mac address-table address 98f2.b300.c574   (eno49's MAC)
+! Secrets (enable secret, users, SNMPv3) are typed by the administrator, never written here.
+enable
+configure terminal
+ vlan 100
+  name NORAS-MGMT
+  exit
+ interface <PORT>
+  description Downlink: NORAS host eno49 (VLAN 100)
+  switchport mode access
+  switchport access vlan 100
+  switchport nonegotiate
+  spanning-tree portfast
+  spanning-tree bpduguard enable
+  no shutdown
+  exit
+ interface Vlan100
+  description NORAS management (downlink from NORAS host eno49)
+  ip address 192.168.100.2 255.255.255.0
+  no shutdown
+  exit
+ interface Vlan1
+  no ip address
+  shutdown
+  exit
+ interface FastEthernet0
+  no ip address
+  shutdown
+  exit
+ ip default-gateway 192.168.100.1
+ lldp run
+ end
+write memory
+! Check:  show interfaces <PORT> switchport  (Access Mode VLAN: 100)
+!         ping 192.168.100.1
+! On the map "Local network" the link turns into "Downlink · eno49 ⇄ <port> · VLAN 100" (green)
+! within a minute; while the port is in another VLAN it is orange with "⚠ ไม่ใช่ VLAN 100".

@@ -1,0 +1,71 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.listen-address=0.0.0.0:9090
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - type: bind
+        source: ./prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - prometheus_data:/prometheus
+    networks:
+      - observability
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?Set GF_SECURITY_ADMIN_PASSWORD in noras-core/noras-monitoring/.env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # 24-hour clock everywhere (user decision 2026-11-30)
+      GF_DATE_FORMATS_USE_BROWSER_LOCALE: "false"
+      GF_DATE_FORMATS_FULL_DATE: "YYYY-MM-DD HH:mm:ss"
+      GF_DATE_FORMATS_INTERVAL_SECOND: "HH:mm:ss"
+      GF_DATE_FORMATS_INTERVAL_MINUTE: "HH:mm"
+      GF_DATE_FORMATS_INTERVAL_HOUR: "MM/DD HH:mm"
+      GF_DATE_FORMATS_INTERVAL_DAY: "MM/DD"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 1s
+      # Home page links to Zabbix, the primary management console.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/noras-home.json
+      GF_POSTGRES_USER: ${GF_POSTGRES_USER:?Set GF_POSTGRES_USER in noras-core/noras-monitoring/.env}
+      GF_POSTGRES_PASSWORD: ${GF_POSTGRES_PASSWORD:?Set GF_POSTGRES_PASSWORD in noras-core/noras-monitoring/.env}
+      # Zabbix data source for device dashboards (pinned plugin release).
+      GF_PLUGINS_PREINSTALL_SYNC: alexanderzobnin-zabbix-app@6.12.0
+      GF_ZABBIX_API_TOKEN: ${GF_ZABBIX_API_TOKEN:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - observability
+      # Read-only access to Core PostgreSQL (role GF_POSTGRES_USER).
+      - database
+
+volumes:
+  prometheus_data:
+    name: noras-monitoring_prometheus_data
+  grafana_data:
+    name: noras-monitoring_grafana_data
+
+networks:
+  observability:
+    external: true
+    name: noras_observability
+  database:
+    external: true
+    name: noras_database

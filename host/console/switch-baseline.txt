@@ -1,0 +1,67 @@
+! N.O.R.A.S. baseline for SW-2960S-01 after the factory reset of 2026-11-30 (no secrets here).
+! From the last Oxidized version (49f5aaa, kept in ~/noras-backups) without its secrets, plus the
+! downlink (host/downlink/switch-downlink.txt): Vlan1 192.168.100.2 static, Fa0 shut.
+! Changes against 49f5aaa: HTTP/HTTPS server off (defense handbook ch. 15), RSA 2048, LLDP on.
+! The administrator then types the secrets (users, SNMPv3 user) in the console: see Remember.
+configure terminal
+hostname SW-2960S-01
+service timestamps debug datetime msec
+service timestamps log datetime msec localtime show-timezone
+no ip domain-lookup
+ip domain-name noras.local
+clock timezone ICT 7 0
+crypto key generate rsa modulus 2048
+yes
+ip ssh version 2
+ip ssh time-out 60
+archive
+ path flash:noras-arch
+ maximum 5
+ exit
+ip access-list standard NORAS-MGMT
+ permit 192.168.100.1
+ deny any log
+ exit
+ip access-list standard NORAS-SNMP
+ permit 192.168.100.1
+ exit
+snmp-server view NORAS-RO iso included
+snmp-server group NORAS-RO v3 priv read NORAS-RO access NORAS-SNMP
+privilege exec level 5 show running-config view full
+privilege exec level 5 show version
+privilege exec level 5 show vtp status
+privilege exec level 5 show inventory
+privilege exec level 5 terminal length
+privilege exec level 5 terminal width
+logging host 192.168.100.1 transport tcp port 5514
+ntp server 192.168.100.1 prefer
+no ip http server
+no ip http secure-server
+line vty 0 15
+ access-class NORAS-MGMT in
+ login local
+ transport input ssh
+ exit
+interface GigabitEthernet2/0/1
+ description Downlink: NORAS host eno49 (VLAN 1)
+ switchport mode access
+ switchport access vlan 1
+ switchport nonegotiate
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+ exit
+interface FastEthernet0
+ no ip address
+ shutdown
+ exit
+interface Vlan1
+ description NORAS management + devices (downlink from NORAS host eno49)
+ ip address 192.168.100.2 255.255.255.0
+ no shutdown
+ exit
+ip default-gateway 192.168.100.1
+lldp run
+end
+write memory
+show ip interface brief | exclude unassigned

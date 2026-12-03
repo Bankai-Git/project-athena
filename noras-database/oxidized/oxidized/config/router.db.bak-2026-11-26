@@ -1,0 +1,2 @@
+# Oxidized device list (name:model), one per line, e.g. core-sw-01:ios
+# Empty until real devices are added; Oxidized must have this file to start.

@@ -1,0 +1,19 @@
+[Unit]
+Description=N.O.R.A.S. downlink eno49: report the switch port seen by CDP/LLDP to Core
+After=lldpd.service network-online.target
+Wants=lldpd.service
+
+[Service]
+ExecStart=/usr/local/sbin/noras-downlink-watch
+Restart=always
+RestartSec=10
+# _lldpd owns /run/lldpd.socket (a DynamicUser could not read it, 2026-11-30)
+User=_lldpd
+Group=_lldpd
+ReadOnlyPaths=/
+NoNewPrivileges=yes
+LoadCredential=token:/etc/noras/device-token
+Environment=TOKEN_FILE=%d/token
+
+[Install]
+WantedBy=multi-user.target

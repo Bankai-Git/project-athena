@@ -1,0 +1,12 @@
+[package]
+name = "n8n-inventory"
+description = "Read-only summary of the N.O.R.A.S. containers for the n8n canvas page"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mimalloc = { workspace = true }
+serde_json.workspace = true
+chrono.workspace = true
+ureq.workspace = true

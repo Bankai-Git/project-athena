@@ -1,0 +1,84 @@
+# n8n: workflow automation (installed 2026-11-26 at the user's request).
+# A Compose project of its own on the single N.O.R.A.S. host, on the Docker
+# Desktop engine (context desktop-linux). Like every NORAS port, the web UI is
+# bound to 127.0.0.1 only: http://localhost:5678
+#
+# Start from the NORAS directory:
+#   docker compose -f n8n/compose.yaml up -d
+name: noras-n8n
+
+services:
+  n8n:
+    # Pinned to the current "stable" tag (stable = 2.49.6 on 2026-11-26).
+    image: n8nio/n8n:2.49.6
+    container_name: n8n
+    restart: unless-stopped
+    environment:
+      GENERIC_TIMEZONE: Asia/Bangkok
+      TZ: Asia/Bangkok
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      # Settings file permissions are enforced inside the container.
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # No anonymous usage data and no version-check calls to n8n.io.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      # Workflows, credentials, and the auto-generated encryption key
+      # (/home/node/.n8n/config). Back this volume up: without the key, the
+      # stored credentials cannot be decrypted.
+      - n8n_data:/home/node/.n8n
+    networks:
+      - default
+      # Connected to NORAS on 2026-11-26 (user request). With these networks n8n
+      # reaches Core and Hermes (noras_link) and the web/monitoring services
+      # (noras_observability). It is deliberately NOT on noras_database or
+      # noras_ai, so it cannot reach PostgreSQL, the caches, or Ollama directly.
+      - noras_link
+      - observability
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # n8n-inventory (2026-11-26, user request: the canvas must match the real structure
+  # and read every status). Read-only summary of every N.O.R.A.S. container from the
+  # Docker Engine (state, health, networks, ports; never env/mounts/labels), plus
+  # reachability of Typhoon, Discord and the host Zabbix agent. Only on this project's
+  # own network, so only n8n can reach it; no host port.
+  n8n-inventory:
+    # Rust since 2026-11-30: noras-rs/crates/n8n-inventory.
+    build:
+      context: ../noras-rs
+      dockerfile: docker/n8n-inventory.Dockerfile
+    image: noras/n8n-inventory:rust
+    restart: unless-stopped
+    environment:
+      # 2026-11-30: switch status on the structure page = TCP connect to its SSH port (no login).
+      TCP_CHECKS: "switch|192.168.100.2:22"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD", "n8n-inventory", "--health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  noras_link:
+    external: true
+    name: noras_link
+  observability:
+    external: true
+    name: noras_observability
+
+volumes:
+  n8n_data:

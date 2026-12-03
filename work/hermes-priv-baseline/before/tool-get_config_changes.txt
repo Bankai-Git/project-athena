@@ -1,0 +1,1 @@
+{"permission_denied": false, "shape": {"changes": "list[rows]", "latest_diff": "str"}}

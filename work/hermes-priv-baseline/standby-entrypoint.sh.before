@@ -1,0 +1,36 @@
+#!/bin/sh
+# Hermes cache = a read-only hot standby of a N.O.R.A.S. PostgreSQL primary.
+# On first start it clones the primary with pg_basebackup through a physical
+# replication slot, then streams WAL forever, so the copy stays identical to the
+# primary (only replication lag apart). Hermes reads here and writes to the primary.
+#
+# Env: PRIMARY_HOST, REPLICATION_SLOT, HERMES_DB_PASSWORD, PGDATA.
+set -eu
+
+if [ ! -s "$PGDATA/PG_VERSION" ]; then
+  mkdir -p "$PGDATA"
+  chown -R postgres:postgres "$(dirname "$PGDATA")"
+  chmod 700 "$PGDATA"
+  export PGPASSWORD="$HERMES_DB_PASSWORD"
+  until pg_isready -q -h "$PRIMARY_HOST" -p 5432; do
+    echo "waiting for primary $PRIMARY_HOST"; sleep 3
+  done
+  echo "cloning $PRIMARY_HOST through slot $REPLICATION_SLOT"
+  gosu postgres pg_basebackup -h "$PRIMARY_HOST" -U hermes -D "$PGDATA" \
+    -X stream -S "$REPLICATION_SLOT" -c fast -P
+  gosu postgres touch "$PGDATA/standby.signal"
+fi
+
+# Keep the connection settings in sync with .env on every start.
+gosu postgres sh -c "cat > '$PGDATA/conf.d.hermes-standby.conf'" <<EOF
+primary_conninfo = 'host=$PRIMARY_HOST port=5432 user=hermes password=$HERMES_DB_PASSWORD application_name=$REPLICATION_SLOT'
+primary_slot_name = '$REPLICATION_SLOT'
+hot_standby = on
+hot_standby_feedback = on
+max_standby_streaming_delay = 30s
+EOF
+chmod 600 "$PGDATA/conf.d.hermes-standby.conf"
+grep -q "conf.d.hermes-standby.conf" "$PGDATA/postgresql.conf" ||
+  echo "include_if_exists = 'conf.d.hermes-standby.conf'" >> "$PGDATA/postgresql.conf"
+
+exec docker-entrypoint.sh postgres
