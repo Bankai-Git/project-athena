@@ -1,4 +1,0 @@
-Discord ready: media type 'N.O.R.A.S. Discord Bot', user 'noras-discord', action 'N.O.R.A.S. Discord'
-script.update: {"code":-32602,"message":"Invalid params.","data":"Invalid parameter \"/1/timeout\": value must be \"30s\"."}
-script 'Detect operating system': runs on the host agent through noras-detect-os
-discovery rule 'Local network' (192.168.0.1-254) disabled

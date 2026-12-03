@@ -25,3 +25,10 @@ __pycache__/
 .pytest_cache/
 # 136 MB, over GitHub's 100 MB file limit (summary lives in Remember/defense-handbook-ocr/)
 Remember/คู่มือระบบป้องกัน.pdf
+
+# --- runtime logs / watcher state (change constantly, no value in history) ---
+*.log
+*.state.json
+work/kernel-log-*.txt
+# upstream checkout (nested git repo; was committed as an empty gitlink without .gitmodules)
+noras-database/netbox-docker/

@@ -1,2 +1,0 @@
-device network ready: group NORAS/Devices, template NORAS Device by ARP, user noras-devices (token written to noras-core/.env), menu NORAS → Link / Unlink
-restart Core so it reads DEVICE_ZABBIX_TOKEN
