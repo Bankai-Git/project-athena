@@ -30,12 +30,12 @@ record and reflect whether it is available, archived, or expired/deleted.
 
 ## Core log intelligence
 
-`noras-core/app/log_intelligence/normalization.py` converts a selected syslog
+`noras-rs/crates/noras-core/src/log_intelligence/` (Rust, `mod.rs`) converts a selected syslog
 record into a normalized structure and marks timestamps that had to fall back
 to collector receive time. Source identity and message contents are treated as
 untrusted data.
 
-`patterns.py` compares event counts with prior windows using explicitly
+The same module compares event counts with prior windows using explicitly
 supplied settings. It emits an observation with the event IDs used as evidence;
 it does not create or update Incidents. On startup, Core rebuilds its in-memory
 baseline from selected log Events persisted in PostgreSQL within the configured

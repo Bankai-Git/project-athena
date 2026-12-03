@@ -425,7 +425,7 @@ noras-rs/dist/noras-setup
 | Discord | `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` |
 | อุปกรณ์ | `DEVICE_EVENT_TOKEN`, `DEVICE_ACTION_TOKEN`, `DEVICE_ZABBIX_TOKEN` |
 
-`noras-database/.env`: `POSTGRES_SUPERUSER_PASSWORD`, `NORAS_DB_USER`, `NORAS_DB_PASSWORD`, `DATABASE_URL`, `GRAFANA_DB_USER`, `GRAFANA_DB_PASSWORD`, `ZABBIX_DB_USER`, `ZABBIX_DB_PASSWORD`, `ZABBIX_MONITOR_DB_PASSWORD`, `HERMES_DB_PASSWORD`, `NETBOX_ADMIN_USER`, `NETBOX_ADMIN_PASSWORD` รหัสผ่านที่อยู่ใน `DATABASE_URL` ควรใช้ตัวอักษรที่ปลอดภัยใน URL
+`noras-database/.env`: `POSTGRES_SUPERUSER_PASSWORD`, `NORAS_DB_USER`, `NORAS_DB_PASSWORD`, `DATABASE_URL`, `GRAFANA_DB_USER`, `GRAFANA_DB_PASSWORD`, `ZABBIX_DB_USER`, `ZABBIX_DB_PASSWORD`, `ZABBIX_MONITOR_DB_PASSWORD`, `HERMES_DB_PASSWORD`, `GUACAMOLE_DB_PASSWORD`, `NETBOX_ADMIN_USER`, `NETBOX_ADMIN_PASSWORD` รหัสผ่านที่อยู่ใน `DATABASE_URL` ควรใช้ตัวอักษรที่ปลอดภัยใน URL
 
 `noras-core/noras-monitoring/.env`: `GF_SECURITY_ADMIN_PASSWORD`, `GF_POSTGRES_USER`, `GF_POSTGRES_PASSWORD`, `GF_ZABBIX_API_TOKEN`
 
@@ -484,7 +484,7 @@ noras-rs/dist/noras-setup
 └── work/                      สคริปต์ครั้งเดียวและไฟล์สำรองก่อนเปลี่ยนแปลง (เก็บเป็นประวัติ)
 ```
 
-หมายเหตุ: `noras-core/README.md` และ `noras-database/README.md` เขียนตอนที่ Core ยังเป็น Python (FastAPI, Alembic) ขั้นตอน Python ในสองไฟล์นี้ใช้ไม่ได้แล้ว ให้ถือตามหัวข้อติดตั้งในไฟล์นี้ ส่วนรายละเอียดของ endpoint ยังใช้อ้างอิงได้
+รายละเอียดของส่วนที่ทำงานเป็นหน่วยของตัวเองอยู่ใน `noras-core/README.md` (Core, endpoint, worker) และ `noras-database/README.md` (PostgreSQL, role, NetBox, log, Oxidized) ทั้งสองไฟล์ปรับให้ตรงกับระบบ Rust แล้วเมื่อ 2026-12-03
 
 ## โค้ด Rust
 
