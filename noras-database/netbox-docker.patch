@@ -1,0 +1,99 @@
+diff --git a/configuration/extra.py b/configuration/extra.py
+index 3a10ea2..4c7f2e6 100644
+--- a/configuration/extra.py
++++ b/configuration/extra.py
+@@ -54,3 +54,4 @@
+ # from datetime import datetime
+ # now = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+ # BANNER_TOP = f'<marquee width="200px">This instance started on {now}.</marquee>'
++
+diff --git a/docker-compose.yml b/docker-compose.yml
+index be0746c..2c094e1 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,11 +1,17 @@
+ services:
+   netbox: &netbox
+     image: docker.io/netboxcommunity/netbox:${VERSION-v4.7-5.1.1}
++    restart: unless-stopped  # N.O.R.A.S.: come back after Docker Desktop restarts
+     depends_on:
+-      - postgres
++      - netbox-db
+       - redis
+       - redis-cache
+     env_file: env/netbox.env
++    ports:
++      - "127.0.0.1:8008:8080"
++    networks:
++      - default
++      - noras_observability
+     user: "netbox:root"
+     healthcheck:
+       test: /opt/netbox/health.sh
+@@ -14,11 +20,14 @@ services:
+       interval: 15s
+     volumes:
+       - ./configuration:/etc/netbox/config:z,ro
++      # N.O.R.A.S. 2026-11-30: 24-hour clock (see noras-overrides/django-en-formats.py)
++      - ./noras-overrides/django-en-formats.py:/opt/netbox/venv/lib/python3.14/site-packages/django/conf/locale/en/formats.py:ro
+       - netbox-media-files:/opt/netbox/netbox/media:rw
+       - netbox-reports-files:/opt/netbox/netbox/reports:rw
+       - netbox-scripts-files:/opt/netbox/netbox/scripts:rw
+   netbox-worker:
+     <<: *netbox
++    ports: []
+     depends_on:
+       netbox:
+         condition: service_healthy
+@@ -33,8 +42,9 @@ services:
+       interval: 15s
+ 
+   # postgres
+-  postgres:
++  netbox-db:
+     image: docker.io/postgres:18-alpine
++    restart: unless-stopped  # N.O.R.A.S.: come back after Docker Desktop restarts
+     healthcheck:
+       test: pg_isready -q -t 2 -d $$POSTGRES_DB -U $$POSTGRES_USER
+       start_period: 20s
+@@ -48,6 +58,7 @@ services:
+   # redis
+   redis:
+     image: docker.io/valkey/valkey:9.1-alpine
++    restart: unless-stopped  # N.O.R.A.S.: come back after Docker Desktop restarts
+     command:
+       - sh
+       - -c # this is to evaluate the $REDIS_PASSWORD from the env
+@@ -63,6 +74,7 @@ services:
+       - netbox-redis-data:/data
+   redis-cache:
+     image: docker.io/valkey/valkey:9.1-alpine
++    restart: unless-stopped  # N.O.R.A.S.: come back after Docker Desktop restarts
+     command:
+       - sh
+       - -c # this is to evaluate the $REDIS_PASSWORD from the env
+@@ -74,14 +86,24 @@ services:
+ 
+ volumes:
+   netbox-media-files:
++    name: noras-netbox_netbox-media-files
+     driver: local
+   netbox-postgres:
++    name: noras-netbox_netbox-postgres
+     driver: local
+   netbox-redis-cache-data:
++    name: noras-netbox_netbox-redis-cache-data
+     driver: local
+   netbox-redis-data:
++    name: noras-netbox_netbox-redis-data
+     driver: local
+   netbox-reports-files:
++    name: noras-netbox_netbox-reports-files
+     driver: local
+   netbox-scripts-files:
++    name: noras-netbox_netbox-scripts-files
+     driver: local
++
++networks:
++  noras_observability:
++    external: true
