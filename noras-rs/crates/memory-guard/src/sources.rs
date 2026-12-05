@@ -52,7 +52,7 @@ pub fn check_sources(text: &str, session_id: &str, test_hosts: &HashSet<String>)
         let url = m.as_str();
         let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
         let mut tier: Option<String> = domain_tier(&host).map(String::from);
-        let mut key = format!("web:{host}");
+        let mut key = source_key(&host, None);
         if tier.is_none() && GITHUB_HOSTS.contains(&host.to_lowercase().as_str()) {
             let (t, repo, why) = github_repo_tier(url);
             if t.is_none() {
@@ -60,7 +60,7 @@ pub fn check_sources(text: &str, session_id: &str, test_hosts: &HashSet<String>)
                 return block_with(format!("GitHub source {shown} is not trusted: {why}"), &[("url", url)]);
             }
             tier = t;
-            key = format!("web:github:{}", repo.split('/').next().unwrap_or(""));
+            key = source_key(&host, repo.split('/').next());
         }
         let Some(tier) = tier else {
             return block_with(format!("source {host} is not on the trusted list"), &[("url", url)]);
@@ -73,11 +73,33 @@ pub fn check_sources(text: &str, session_id: &str, test_hosts: &HashSet<String>)
             fetched = Some(session_fetched_text(session_id)?);
         }
         let f = fetched.as_deref().unwrap_or("");
-        if !f.contains(url.trim_end_matches('/')) && !f.contains(host.as_str()) {
+        // 2026-12-03 11:05: the domain alone used to count ("https://cisco.com" passed); now the
+        // page itself must have been opened, and a site's home page is no source
+        // 2026-12-04 (user decision Q6): in a learning session a page that is not about the topic
+        // is no source, even when it was opened
+        if is_learning_session(session_id)? {
+            if let Some(topic) = session_topic(&first_user_messages(session_id)?) {
+                let page = topic_page_text(f, url, std::path::Path::new(CHILD_READ_DIR));
+                // 2026-12-05 (Q1/Q2): the word count said no; Gemini (through Core) may say yes by meaning
+                let gemini_yes = |page: &str| {
+                    let (title, text) = page_title_and_text(page);
+                    CoreCheck::from_env().lets_through("page", session_id, &topic, url, &title, &text)
+                };
+                if !page.is_empty() && !page_on_topic(&page, &topic) && !gemini_yes(&page) {
+                    // 2026-12-05: name only the missing words (the whole list told Hermes nothing)
+                    let n = topic_terms(&topic).len();
+                    return block_with(format!("source {url} is not about the topic: it has {} of the {} topic words needed, \
+missing {}; cite a page about the topic", n - missing_topic_terms(&page, &topic).len(), topic_words_needed(n),
+                        missing_topic_terms(&page, &topic).join(", ")), &[("url", url)]);
+                }
+            }
+        }
+        if let Some(problem) = cited_page_problem(url, f) {
             // An exam review may only re-cite a page that an earlier learning session read.
             let kind = session_kind(session_id)?;
-            if !(matches!(kind, Some("exam_review") | Some("skill_writing")) && any_session_fetched(url)?) {
-                return block_with(format!("source {url} was not actually read in this session"), &[("url", url)]);
+            let home = problem.contains("home page");
+            if home || !(matches!(kind, Some("exam_review") | Some("skill_writing")) && any_session_fetched(url)?) {
+                return block_with(problem, &[("url", url)]);
             }
         }
         sources.insert(key, if tier == "A" { "A" } else { "B" });
@@ -138,8 +160,8 @@ pub fn check_sources(text: &str, session_id: &str, test_hosts: &HashSet<String>)
 found: {}. Example last line: src: https://www.cisco.com/<page>, https://networklessons.com/<page> | conf: กลาง | YYYY-MM-DD",
             if found.is_empty() { "none".to_string() } else { found.join(", ") }));
     }
-    if !sources.values().any(|t| *t == "A") {
-        return block("at least one source must be tier A (vendor/standard/our own data/admin)");
+    if let Some(problem) = tier_mix_problem(&sources, text) {
+        return block(problem);
     }
     Ok(())
 }
@@ -148,4 +170,29 @@ pub(crate) fn src_parts_are_ai(text: &str) -> bool {
     let without_urls = URL.replace_all(text, " ");
     let parts: Vec<&str> = SRC_PART.find_iter(&without_urls).map(|m| m.as_str()).collect();
     AI_SOURCE.is_match(&parts.join(" "))
+}
+
+/// "cisco.com/c/x.html" from any spelling of the URL (scheme, www and a trailing slash dropped).
+pub fn url_key(url: &str) -> String {
+    // 2026-12-05: "page.html#29686" is the same document as "page.html"
+    let u = url.trim().split('#').next().unwrap_or("").to_lowercase();
+    let u = u.strip_prefix("https://").or_else(|| u.strip_prefix("http://")).unwrap_or(&u).to_string();
+    let u = u.strip_prefix("www.").unwrap_or(&u).to_string();
+    u.trim_end_matches('/').to_string()
+}
+
+/// Why a cited URL is not a page Hermes opened (None = fine). `fetched`: the session's opened pages.
+pub fn cited_page_problem(url: &str, fetched: &str) -> Option<String> {
+    let key = url_key(url);
+    if !key.contains('/') {
+        return Some(format!("source {url} is a site's home page; cite the page you actually read"));
+    }
+    let text = fetched.to_lowercase().replace("https://", "").replace("http://", "").replace("www.", "");
+    let found = text.match_indices(&key).any(|(i, _)| {
+        let next = text[i + key.len()..].chars().next();
+        // the page itself, not a longer path that starts the same way
+        next.map(|c| !(c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))).unwrap_or(true)
+            || text[i + key.len()..].starts_with(".html") && key.ends_with(".html")
+    });
+    (!found).then(|| format!("source {url} was not actually read in this session"))
 }

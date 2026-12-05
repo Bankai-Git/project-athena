@@ -54,11 +54,6 @@ pub fn origin_th(origin: &str) -> String {
     .to_string()
 }
 
-const TIER_A: [&str; 16] = ["cisco.com", "juniper.net", "arista.com", "arubanetworks.com", "hpe.com", "fortinet.com",
-    "paloaltonetworks.com", "mikrotik.com", "ui.com", "zabbix.com", "netbox.dev", "netboxlabs.com", "ietf.org",
-    "rfc-editor.org", "ieee.org", "iana.org"];
-const TIER_B: [&str; 7] = ["community.cisco.com", "learningnetwork.cisco.com", "packetlife.net", "networklessons.com",
-    "ipspace.net", "networkengineering.stackexchange.com", "github.com"];
 
 static MODELS: Lazy<Vec<(Regex, &'static str)>> = Lazy::new(|| {
     [(r"ws-?c2960s?[-\w]*", "Switch L2 (Access)"), (r"ws-?c2960x?[-\w]*", "Switch L2 (Access)"),
@@ -120,8 +115,9 @@ pub fn parse_skill(content: &str) -> SkillMeta {
     urls.dedup();
     let sources: Vec<Value> = urls.iter().map(|u| {
         let host = url::Url::parse(u).ok().and_then(|x| x.host_str().map(|h| h.to_lowercase())).unwrap_or_default();
-        let hit = |list: &[&str]| list.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
-        let tier = if hit(&TIER_B) { "B" } else if hit(&TIER_A) { "A" } else { "-" };
+        // 2026-12-04 (user decision Q11): the one list is memory-guard's; a GitHub repository's
+        // tier (Cisco orgs A, other verified orgs B) is decided by the guard per repository
+        let tier = memory_guard::domain_tier(&host).unwrap_or(if host == "github.com" || host == "raw.githubusercontent.com" { "GitHub" } else { "-" });
         json!({"url": u, "domain": host, "tier": tier})
     }).collect();
     let confs: Vec<String> = CONF.captures_iter(content).map(|c| c[1].to_string()).collect();
@@ -178,8 +174,12 @@ async fn certification(tx: &mut sqlx::PgConnection, name: &str) -> sqlx::Result<
         };
         for entry in list.as_array().into_iter().flatten() {
             if entry.is_object() && entry.get("name").and_then(Value::as_str) == Some(name) {
-                let ok = entry.get("certified") == Some(&Value::Bool(true))
-                    || ["practical", "current", "reliable"].iter().all(|k| entry.get(*k) == Some(&Value::Bool(true)));
+                // "certified" decides when present: since 2026-12-04 a note can pass the three
+                // criteria and still be refused (off the topic, or a policy flag)
+                let ok = match entry.get("certified").and_then(Value::as_bool) {
+                    Some(c) => c,
+                    None => ["practical", "current", "reliable"].iter().all(|k| entry.get(*k) == Some(&Value::Bool(true))),
+                };
                 let reason = match entry.get("reason_th") { None => String::new(), v => pyjson::py_str(v) };
                 return Ok((if ok { "certified" } else { "failed" }.into(), head(&reason, 300), Some(finished.unwrap_or(started)),
                            match cert.get("examiner") { None => String::new(), v => pyjson::py_str(v) }));

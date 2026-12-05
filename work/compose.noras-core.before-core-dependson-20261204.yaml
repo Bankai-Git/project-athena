@@ -1,0 +1,73 @@
+include:
+  - path: ./noras-monitoring/compose.yaml
+
+services:
+  core:
+    # Rust since 2026-11-30 (user decision 2026-11-29): noras-rs/crates/noras-core.
+    # Build the binaries first: noras-rs/build.sh
+    build:
+      context: ../noras-rs
+      dockerfile: docker/core.Dockerfile
+    image: noras/core:rust
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["noras-core migrate && exec noras-core serve"]
+    restart: unless-stopped
+    env_file:
+      # ZABBIX_WEBHOOK_TOKEN and ZABBIX_TIMEZONE; copy from .env.example.
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${NORAS_DB_USER:?set database env}:${NORAS_DB_PASSWORD:?set database env}@postgres:5432/noras
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # 2026-12-03 (user decision Q7): Core turns Hermes' background review off during learning
+      # sessions through Hermes' managed config (mounted read-only into hermes at /etc/hermes)
+      - ${HOME}/.config/noras-hermes-managed:/hermes-managed
+    networks:
+      - database
+      - observability
+      # Internal link to Hermes in Container group SERVER UBUNTU 1 (replaces Tailscale).
+      - noras_link
+      # 2026-11-30 (user decision): Core asks the local GPT (Ollama) which tools an alert needs.
+      - noras_ai
+    healthcheck:
+      test: ["CMD", "noras-core", "health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # N.O.R.A.S. AI chat bot on Discord (user decision 2026-11-25): talk to the AI about an
+  # alert in a thread of the chat channel. Same image as Core; one outbound WebSocket to
+  # the Discord gateway, no ports. Answers come straight from the external AI (Typhoon),
+  # with masked context and script-checked read-only data from hermes-tools.
+  discord-bot:
+    image: noras/core:rust
+    command: ["discord-bot"]
+    restart: unless-stopped
+    depends_on:
+      core:
+        condition: service_healthy
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${NORAS_DB_USER:?set database env}:${NORAS_DB_PASSWORD:?set database env}@postgres:5432/noras
+    networks:
+      - database
+      - noras_link
+
+networks:
+  database:
+    external: true
+    name: noras_database
+  observability:
+    external: true
+    name: noras_observability
+  noras_link:
+    external: true
+    name: noras_link
+  noras_ai:
+    external: true
+    name: noras_ai

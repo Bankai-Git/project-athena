@@ -107,7 +107,13 @@ function containerStatus(c) {
   if (c.service === 'postgres' && probe.core_db_bad) k = 'bad';
   if (c.state === 'running') parts.push(since(c.started_at));
   else if (c.exit_code !== null && c.exit_code !== undefined) parts.push(`exit ${c.exit_code}`);
-  if (c.restarts) { parts.push(`รีสตาร์ต ${c.restarts} ครั้ง`); if (c.restarts > 3 && k === 'ok') k = 'warn'; }
+  // Docker's RestartCount only resets when the container is recreated, so old restarts would keep
+  // the card yellow forever. Watch only while the container has been up less than an hour (2026-12-04).
+  if (c.restarts) {
+    parts.push(`รีสตาร์ต ${c.restarts} ครั้ง`);
+    const up = now - Date.parse(c.started_at || '');
+    if (c.restarts > 3 && k === 'ok' && !(up >= 3600000)) k = 'warn';
+  }
   if (c.oom_killed) { parts.push('หน่วยความจำไม่พอ (OOM)'); k = 'bad'; }
   return { k, text: parts.filter(Boolean).join(' · ') };
 }

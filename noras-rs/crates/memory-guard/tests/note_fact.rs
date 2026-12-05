@@ -119,3 +119,38 @@ fn evidence_never_follows_a_link_out_of_its_root() {
     std::fs::remove_dir_all(&root).ok();
     std::fs::remove_file(&outside).ok();
 }
+
+// 2026-12-03 make-up note-2 (user decision: "ทำเลย"): Hermes wrote "VLAN 1 has IP 10.0.0.1 with subnet
+// 255.255.255.0", which neither cited page says; 60 % of the words matched, so it passed. Specific
+// values (IP addresses, numbers, `commands`) must appear in the pages as they are.
+#[test]
+fn specific_values_must_be_in_the_pages() {
+    let page = "To configure the management interface, enter interface vlan 1 and use ip address with the address and mask, \
+                then ip default-gateway. By default the switch management interface has no ip address. The default gateway is \
+                required to reach the switch from other subnets. Errdisable recovery interval is 300 seconds by default. \
+                Use spanning-tree portfast on access ports.";
+    let invented = "By default, the switch's management interface (VLAN 1) has IP 10.0.0.1 with subnet 255.255.255.0. The default gateway is required for external reachability.";
+    let p = note_values_problem(invented, page).expect("refused");
+    assert!(p.contains("10.0.0.1"), "{p}");
+    assert!(note_values_problem("Errdisable recovery interval is 300 seconds by default on the switch interface.", page).is_none());
+    assert!(note_values_problem("Errdisable recovery interval is 30 seconds by default on the switch interface.", page)
+        .unwrap().contains("30"), "a number the pages do not give");
+    assert!(note_values_problem("Enable the feature with `spanning-tree portfast` on access ports of the switch.", page).is_none());
+    assert!(note_values_problem("Enable the feature with `spanning-tree portfast trunk` on access ports of the switch.", page)
+        .unwrap().contains("spanning-tree portfast trunk"));
+}
+
+// 2026-12-03 11:08–11:18: after its skill pointers were saved, Hermes resent them reworded ("hostname
+// command sets system name") and was refused four times as "not network knowledge"
+#[test]
+fn a_skill_pointer_saved_already_is_acknowledged() {
+    let dir = std::env::temp_dir().join(format!("mg-ptr-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let saved = dir.join("saved.jsonl");
+    std::fs::write(&saved, r#"{"tool":"memory","session_id":"run_a","operations":[{"action":"add","content":"[network] Hostname command: hostname <name> sets the switch system name. | src: x | skill: cisco-3750x-hostname"}]}"#).unwrap();
+    let again = "[network] hostname command sets system name. | src: https://cisco.com | conf: สูง | 2026-12-03 | skill: cisco-3750x-hostname";
+    assert!(skill_pointer_saved(again, &saved, &["run_a".to_string()]));
+    assert!(!skill_pointer_saved(again, &saved, &["run_b".to_string()]), "another session");
+    assert!(!skill_pointer_saved("[network] x | skill: cisco-3750x-svi-creation", &saved, &["run_a".to_string()]));
+    std::fs::remove_dir_all(&dir).ok();
+}

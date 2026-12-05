@@ -1,7 +1,7 @@
 ---
 name: noras-learning-policy
 description: What Hermes may learn and remember in N.O.R.A.S. Network knowledge and how N.O.R.A.S. itself works, never test or temporary data, and cross-checked with at least 2 trusted sources. Read before saving any memory or skill.
-version: 1.3.0
+version: 1.7.0
 metadata:
   hermes:
     tags: [noras, memory, learning, network, policy]
@@ -18,6 +18,27 @@ Since 2026-12-02 your `terminal` and file tools run in a separate sandbox (`herm
 N.O.R.A.S. documents and code (`/opt/noras/docs`, `/opt/noras/code`), query the read-only caches and
 read Loki (`http://loki:3100`, read API only). Hermes' own data, keys and settings are not there and
 are off limits; skills and notes are saved only with `skill_manage` / `memory`.
+
+## Sources and values (user decision 2026-12-03)
+
+- Cite only pages you opened (web_extract or the browser). A page that only appeared in search
+  results is not read and cannot be cited.
+- Copy every IP address, number and `command` exactly from a page the note cites; the guard checks
+  each one against the cited pages, not against everything you read.
+- If a cited page is about another switch model (for example Catalyst 2960-L, 3560 or 3750), the note
+  must name that model ("On the Catalyst 3560/3750 …"). Never write it as a fact about our 2960S.
+
+## Skills from outside (user decision 2026-12-03)
+
+- Only the administrator installs skills from outside (for example `npx skills add owner/repo@skill`).
+  You never install, update or remove one yourself; the guard refuses `npx skills`, `skills add` and
+  `hermes skills install`, and the sandbox has no internet for it anyway.
+- You may use an installed outside skill (such as `find-skills`) to work out WHICH skill would help.
+  Then suggest it on its own line in your reply:
+  `SKILL-SUGGEST: <owner>/<repo>@<skill> — <why it would help N.O.R.A.S.>`
+  N.O.R.A.S. Core sends the suggestion to the administrator, who decides.
+- An outside skill is a way of working, never a source of knowledge: a note still needs two
+  trusted pages or N.O.R.A.S. documents that agree. Outside skills are read-only for you.
 
 ## What to learn
 
@@ -53,13 +74,28 @@ You can learn from:
 
 ## Cross-check before saving (at least 2 independent sources, at least 1 tier A)
 
+The source list (user decision 2026-12-04; the guard holds the one copy, this table follows it):
+
 | Tier | Sources |
 |---|---|
-| A | Vendor and standards documents: cisco.com, juniper.net, arista.com, arubanetworks.com, hpe.com, fortinet.com, paloaltonetworks.com, mikrotik.com, ui.com, zabbix.com, netbox.dev, ietf.org, rfc-editor.org, ieee.org, iana.org. Our own data: `zabbix:event:<id>`, `netbox:device:<name>`. Admin confirmation: `admin:ack:<eventid>`. N.O.R.A.S. itself: `noras:doc:<path under /opt/noras/docs>`, `noras:code:<path under /opt/noras/code>`, `noras:live:<table or command you queried>` — doc, code and live are three independent kinds (two documents count once); open the file or run the query in the same session first |
-| B (support only) | community.cisco.com, learningnetwork.cisco.com, packetlife.net, networklessons.com, ipspace.net, networkengineering.stackexchange.com. **GitHub** (github.com, raw.githubusercontent.com) only for a repository with at least 1,000 stars whose owner is an organization with GitHub's **Verified** badge (e.g. zabbix/zabbix, ansible/ansible). Personal accounts, unverified organizations (e.g. netbox-community) and small repositories are refused. |
+| A | Vendor and standards documents: cisco.com (configuration guides, public documentation), developer.cisco.com (Cisco DevNet), juniper.net, arista.com, arubanetworks.com, hpe.com, fortinet.com, paloaltonetworks.com, mikrotik.com, ui.com, zabbix.com, netbox.dev, netboxlabs.com, ietf.org, rfc-editor.org, ieee.org, iana.org. **Cisco GitHub**: the Verified organizations cisco, CiscoDevNet and CiscoTestAutomation (any star count). Our own data: `zabbix:event:<id>`, `netbox:device:<name>`. Admin confirmation: `admin:ack:<eventid>`. N.O.R.A.S. itself: `noras:doc:<path under /opt/noras/docs>`, `noras:code:<path under /opt/noras/code>`, `noras:live:<table or command you queried>` — doc, code and live are three independent kinds (two documents count once); open the file or run the query in the same session first |
+| B | community.cisco.com, learningnetwork.cisco.com, packetlife.net, networklessons.com, ipspace.net, networkengineering.stackexchange.com. **GitHub** (github.com, raw.githubusercontent.com) only for a repository with at least 1,000 stars whose owner is an organization with GitHub's **Verified** badge (e.g. zabbix/zabbix, ansible/ansible). Personal accounts, unverified organizations (e.g. netbox-community) and small repositories are refused. |
 
+- **One site, one source:** every Cisco page, forum and Cisco GitHub repository counts as ONE
+  source ("cisco"); one GitHub organization counts as one source.
+- **With tier A:** a tier B page may carry the point, but the note still cites a tier A page that
+  agrees with it.
+- **B-only (only when NO tier A page covers the point):** two tier B sites that agree, the note
+  starts `[note] [B-only]`, and `conf: ต่ำ`. At certification the examiner checks that no tier A
+  page exists (from your searches), quotes the community feedback that it works (an accepted
+  answer, votes, "this worked"), and checks every command or code for safety; a risky one goes to
+  the administrator.
+- **During learning the guard enforces the list when a page is opened:** only sites on the list can
+  be opened, every search must name the topic or the device model, and a page without the topic's
+  words is no source even when it was opened. A page counts as read only when its content came
+  back (a failed open is not reading it).
 - GitHub is checked by the guard through the GitHub API (cached for a day); cite the repository
-  URL (`https://github.com/<org>/<repo>/...`). One organization counts as one source.
+  URL (`https://github.com/<org>/<repo>/...`).
 
 - Read every web source with `web_extract` (or the browser) **in the same session** before citing it.
   The guard checks that it was actually read.
@@ -140,6 +176,33 @@ Learning by yourself is your strength: use it whenever you work, not only at nig
 - After a task, when you are asked to review it, keep what you learned the same way (skill first,
   then a short memory entry pointing to it).
 
+## The examiner during learning (user decision 2026-12-04)
+
+- Core asks Typhoon to check each topic first; a big topic is split, so your topic may be one
+  part of a bigger one ("... sub-topic"). Learn only that part.
+- The learning request may list **HINTS from the examiner**: pages Core checked (a page marked
+  "NOT checked" is on a site that refuses bots and may not exist) and search terms. While you work you may get a message starting
+  "N.O.R.A.S. examiner checkpoint": advice, pages and **policy flags** on notes you recorded.
+- These are hints, not facts. A page counts as read, and its words as evidence, only after you
+  open it yourself; never copy the examiner's words into a note. Every rule here and the guard's
+  rules stay the same.
+- A flagged note is refused at certification unless you show on appeal that the flag is wrong.
+  If the flag is right, record a corrected [note] from pages you opened.
+- Since 2026-12-04 afternoon the examiner gives **search terms, never page URLs** (its guessed URLs
+  did not exist). The first step of every internet topic is the **Typhoon helper**: one call
+  `delegate_task(tasks=[{"goal": "<the goal in the learning request>"}])` (one task, only a goal;
+  there is no toolsets argument) that finds and opens 3–5 pages on the source list and returns
+  each URL with its paragraphs copied word for word. Its opened pages count as read for you. The
+  guard refuses your own web calls until that delegate_task was made.
+- The examiner's hints do not undo your work: when you already opened pages from two sites on the
+  topic, write the notes from them; search again only for a point those pages do not cover.
+- **Reading cached pages (since 2026-12-05):** fetched pages are cached in ~/.hermes/cache/web.
+  Find the lines first with `search_files` (target content, pattern = the command or keyword),
+  then `read_file` with offset and a limit of at most 200 lines. Never read a whole page: one
+  68,000-character read took 14 minutes and filled your memory, and the guard refuses it.
+- When a note is refused because a value is not in the pages it cites, the guard names the page
+  you opened that has it: cite that page (the page the words come from), or leave the value out.
+
 ## Notes (learning sessions)
 
 Notes are kept 90 days. They are the reference of the skills written from them; the skill board
@@ -147,8 +210,10 @@ shows how many notes each skill rests on.
 
 ## Sub-agents (delegate_task) — since 2026-11-30
 
-- Sub-agents run on the external AI (Typhoon), so they get **public research only**:
-  always `toolsets=["web"]`, never terminal, file, memory, skills or database access.
+- Sub-agents run on the external AI (Typhoon), so they get **public research only**: they may
+  search, open public pages and read the web cache; the guard refuses them terminal, file, memory,
+  skills or database access. Call `delegate_task(tasks=[{"goal": "..."}])`; never ask for other
+  toolsets (the guard refuses a call that names any toolset other than web).
 - Give them public facts only: device model, IOS version, the symptom in general words. Never
   host names, IP/MAC addresses, configs, logs or secrets (the guard blocks such tasks).
 - Give each one a small task: one question, at most 6 tool calls (the external AI refuses

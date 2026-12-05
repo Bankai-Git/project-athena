@@ -643,6 +643,258 @@ Revised 2026-11-24 (SINGLE HOST · REV. 02 · ZABBIX):
             a skill_manage patch may name the skill only in its header (name filled into the save log).
           - Skills written from notes take their certification from those notes (2026-12-03 06:16).
           - Make-up 2026-12-03 06:43–11:43 (L2 vs L3 + basic configuration; deploy time given back).
+          - **Deployed 2026-12-03 13:34–13:44** (after the failed account rename stopped Docker
+            11:47–13:25; NetBox redis AOF truncated by 151 bytes with valkey-check-aof --fix, backup
+            appendonlydir.bak-20261203 in volume noras-netbox_netbox-redis-data):
+            - Guard (user decisions): values (IPs, numbers, `commands`) must be in the CITED pages;
+              a cited page about another model must be named in the note (NORAS_DEVICE_FAMILIES,
+              default 2960-s); only opened pages (web_extract/browser) count as read or as evidence,
+              never search results; a site's home page is never a source; skill installs from tools
+              refused (`npx skills`, `skills add`); a reworded resend of saved skill pointers is
+              acknowledged. Replay on 36 past notes: 19 flagged, all true cases.
+            - External skills (Admin installs on the host with `npx skills add`): hermes-tools
+              `external_skills` (Hermes skills root + ~/.agents/.skill-lock.json, read-only), Core
+              table learning.external_skills (migration 0020), scan with the guard's patterns, one
+              Discord summary per sync, /skills section "🔌 สกิลภายนอก". 31 found at first sync
+              (11 with scan findings). Hermes suggests with `SKILL-SUGGEST: owner/repo@skill — why`.
+              Live test: Hermes' `npx skills add` refused by the guard. Policy 1.4.0.
+            - Background review: Core pins memory.nudge_interval AND skills.creation_nudge_interval
+              to 0 in learning sessions, nothing outside.
+            - Appeals: claims checked against the masked note; a void refusal goes to the Admin even
+              if Hermes accepts. Make-up note-2 (10.0.0.1 from a 2960-L guide) is in the Admin queue.
+          - **Typhoon supervises the learning (user decisions 2026-12-04 05:10, grill-me Q1–Q9; deployed
+            2026-12-04 05:38–06:10).** `analysis/supervisor.rs`, migration `0021_topic_supervision`
+            (learning.topic_plans, learning.topic_watch; learning_topics.started_at, .supervision).
+            - Fixes from the 2026-12-04 08:00–13:00 make-up (deployed 13:02): reading list and checkpoints
+              must cover two different sites (cisco-only hints never make a valid note); `ask_json` retries
+              once with 2× tokens and its error keeps the raw answer head; the note check lists only broken
+              rules (claim = note words); an appeal revision must keep the note's `src:` line whole.
+              Topic check (2026-12-04 13:40): a suggested page that loads must hold the topic's feature
+              words (`topic_terms`: no digits/model tokens, no generic words; all of ≤2, else all but one),
+              else PageCheck::OffTopic and it is left out (RFC 3804 for errdisable recovery was cut).
+              Open: Typhoon still often suggests cisco.com only (blocked, unchecked) despite the 2-site rule.
+              Superseded 14:30 by the source-list decisions below (Core gives search terms, not URLs).
+          - **Timeout fixes from the VLAN make-up (2026-12-04 18:15–21:15, deployed 2026-12-05 06:38; log
+            work/vlan-run-20261204.md).** Every topic of that make-up and of the 00:00 night ended with 0 notes.
+            - Hermes `delegation.gateway_mode: inline` (/opt/data/config.yaml, set 19:35, backup
+              config.yaml.before-20261204-gateway-inline): under `auto` an API run delegated in the background and
+              ended its turn ("Awaiting Typhoon results"), so the run finished with no notes.
+            - Core `EventFeed` (integrations/hermes.rs): one SSE subscription for the whole run. Hermes v0.23 drops a
+              run's event buffer 300 s after the run starts when nobody is subscribed (`_RUN_STREAM_TTL`,
+              `_sweep_orphaned_runs_once`); Core used to read 3 s a minute, so after minute 5 every read was 404 and
+              Typhoon's checkpoints saw nothing ("no pages visited") and steered the same advice again. Only tool.*
+              events are kept; a lost stream is told to Typhoon (`feed.lost`). Log line per tick: "watch <run>: N events".
+            - Helper prompt: the Typhoon helper must open pages from at least two sites (Cisco + another on the list);
+              it had opened 7 cisco.com pages only, so no note could have its second site.
+            - memory-guard: `host_name_found` takes whole trusted site names out first ("netbox.dev" matched the
+              Zabbix host "netbox", refusing every helper call); `topic_terms` counts NETWORK_ACRONYMS (VTP, STP, PoE,
+              ACL …, whole words); the helper may read fetched pages in ~/.hermes/cache/web/ (sandbox), where they are.
+            - Open (pre-existing): host names are not normalised (SW_2960S_01, double spaces), Zabbix visible_name not
+              checked, a topic with no feature word passes any page (these three: fixed 2026-12-05, see below).
+            - **Open items 8–11 (user 2026-12-05 morning, deployed ~07:10):**
+              - 9: the guard's host-name check (`host_name_found`) ignores fullwidth/zero-width characters and
+                '-' '_' '.' spaces between parts ("SW_2960S_01"); names of 3 letters or fewer count only as whole
+                words; host-like words of Zabbix visible names count too (`host_like_words`). Topics named by a
+                versioned protocol have feature words ("IPv6", "OSPFv3", "802.1X").
+              - 10: PUBLIC_PRODUCT_NAMES (netbox, oxidized, guacamole, Zabbix server, Hermes Agent): the product
+                name alone may leave the host (docs, searches); our host's address ("netbox.x.lan", "netbox:8080")
+                may not. readthedocs.io, github.com, apache.org may be named (PUBLIC_DOC_SITES; not note sources).
+              - 11: the run stream carries only subagent.start/complete of the helper (Hermes drops the child's tool
+                events); Core shows them to Typhoon ("helper started/done, N tool calls, summary") and holds a
+                checkpoint while the helper runs (a steer would wait anyway), at most one extra interval.
+              - 8 (not fixable in our code): Ollama 0.40.17 answers HTTP 500 "error parsing tool call: raw='…'" when
+                gpt-oss writes its final text where a tool call is expected (upstream ollama/ollama#12884, open);
+                the text is lost. Hermes retries the call (3 attempts). Seen 6 times in 40 h. Options later: a newer
+                Ollama with a fix, or a Hermes-side fallback that keeps the raw text.
+            - **Known limit, accepted for budget (user 2026-12-05):** gpt-oss:20b runs on CPU, 1–13 min per model step and
+              ~25 min per context compaction, so a 90-min topic fits ~15–30 steps. Can be raised later if wanted: a GPU
+              (or a faster CPU / more RAM channels) for Ollama, or a smaller/faster local model for the helper side.
+              Nothing in the code depends on the speed; budgets are in HERMES_LEARNING_PHASES and the topic budget.
+          - **Phases move up when one ends early (user decisions 2026-12-04 ~17:45, grill Q1–Q8; core with
+            migration 0024_session_phases, deployed 17:48).** Before: phases were fixed clock times
+            (learning to 03:00, written to 04:00, practical to 05:00), so a finished phase left idle time and a
+            skipped practical kept the session open to 05:00. Now (`learning::decide` + `Progress`, only when
+            the exam runner exists):
+            - Learning ends early when no topic is pending (before the learning clock end) or processing AND
+              (enough topics with notes OR the planner found nothing), seen at two checks ≥ 9 min apart
+              (`idle_since`); Discord "📚→📝 … เริ่มสอบข้อเขียนเร็วกว่ากำหนด …".
+            - Each phase keeps its normal length from its real start: written = 1 h from learning's end;
+              practical starts when the written exam has its result (status ≠ running) and gets the rest
+              of the session after the written phase (sess.end − written clock end, so given-back alert
+              time is kept); Discord "📝→🧪 …".
+            - Practical completed/skipped/failed (or no practical configured) -> Act::Close: closed_at in
+              learning.session_phases; Core treats the session as over (background review, admin-confirmed
+              resolutions may run; the resolution gate now asks "is the session ahead still open");
+              the auditor's night audit ready_at moves up to the close time; Discord "🏁 ปิดรอบเรียน …"
+              with the real phase times. Make-up sessions follow the same rules. Guard unchanged (exam web
+              blocks go by session kind).
+          - **Auditor AI "ผู้ตรวจการ" (user decisions 2026-12-04 evening, grill Q1–Q15; deployed ~16:50:
+            core (migration 0022_auditor) and memory-guard (previous: work/memory-guard.before-20261204-auditor;
+            hook revoked, hermes restarted, hooks doctor healthy)). Code: noras-core analysis/auditor.rs,
+            integrations/gemini.rs; guard auditor_rules.rs.**
+            - Gemini `gemini-3.8-flash`, FREE tier (Google may use the data and humans may read it), via the
+              Interactions API (POST v1beta/interactions, x-goog-api-key, Api-Revision 2026-05-20,
+              response_format JSON schema). Gemini 4 Live was refused: WebSocket audio model, no
+              structured output, 131k input. Key: user puts GEMINI_API_KEY in
+              ~/.config/noras-secrets/gemini.env (core env_file, optional); without it the auditor is off.
+              Settings: NORAS_AUDITOR_ENABLED (true), NORAS_AUDITOR_SHADOW (true = report only),
+              NORAS_AUDITOR_MODEL, NORAS_AUDITOR_DAILY_TOKENS (1 500 000).
+            - **Guard + Gemini topic check (user decisions 2026-12-05 Q1-Q5, "yes to all")**: the guard counts
+              words (strict); when that says a cited page or a learning search is OFF the topic, the guard
+              asks Core (POST /internal/guard/topic-check, Bearer GUARD_CORE_TOKEN from
+              ~/.config/noras-secrets/guard-core.env; the guard reads the same value from
+              /opt/data/noras/guard-core.token) and Core asks Gemini by meaning (redacted; topic, query or
+              URL, title, 3000-char page excerpt; never the note). Only those two rules; security rules
+              and the other note rules stay with the guard alone. Only Core's `applied: true` lets it
+              through; no key/quota/Gemini down/timeout = still blocked. Waits: 8 s per model
+              (`ask_chain_with` quick, one round, no all-down notice), Core 25 s, guard 30 s, Hermes hook
+              45 s with **fail_closed: true** (2026-12-05: before, a guard that timed out or crashed let the
+              tool through). **Role change (Q5)**: this is the one place Gemini may let something through
+              (not tighten-only); such a note still goes through Typhoon's exam and certification. Shadow
+              first: NORAS_GUARD_GEMINI_SHADOW (default true) records the verdict in
+              auditor.guard_topic_checks and the guard still blocks; compare after the 2026-12-06 night,
+              then the user decides to set it false.
+            - Redaction before anything leaves (`auditor::redact`): comment and secret config lines,
+              serials, credentials/tokens, IP/MAC, our host names (Zabbix hosts + devices) -> [HOST].
+            - Only observes (Q1/Q5): never teaches, writes questions or grades. Acts by holding a certified
+              note (auditor.holds; /skills section "🛡️ … รอ Admin": release -> cert_appeals admin_certified,
+              used by the NEXT skill writing; reject), withholding a steering hint that hands over content,
+              removing leaked questions (only while ≥10 remain, else every certified note is held).
+            - Checkpoints (Q10): topic plan (blind plan + comparison; disagreement -> Typhoon revises once
+              (`supervisor::vet_with` feedback), still different -> Typhoon's plan used + flag); each steer;
+              exam questions vs the night's guidance (quote must be real); after certificate+appeals:
+              decision review (lenient/harsh/invented_text/weak_appeal, quote must be real), 20 % question
+              sample, notes saved after the questions / copying a question (code). Night audit after the
+              practical (ready = exam deadline + 70 min), loop every 10 min, retried 12 h, then the night's
+              certified notes are held (Q12). Discord "🛡️ รายงานผู้ตรวจการ" + immediate notices.
+            - Q7: every learning/exam/practical call Core makes to Typhoon is kept masked in auditor.ai_calls
+              (`ExternalAIClient::recorded`). Schema auditor: Core role owns it (created by the superuser:
+              Core's role may not create schemas — the first deploy failed on this, core was down 6 min);
+              role hermes has no grant.
+            - Guard rules (Q6): kinds search_query / fetch_url / note_text, BLOCK only, regex must compile,
+              catch its real example from the log and none of BENIGN. Shadow -> status proposed (Admin can
+              activate on /skills), else active. Guard reads them with role noras_guard (password
+              NORAS_GUARD_DB_PASSWORD in server-ubuntu-1/.env, section [noras_guard] written by
+              make-pg-service.sh; SELECT (kind, pattern, status) only); hermes-sandbox has no such service.
+              The block message never shows the rule.
+            - Shadow mode for the first 2 nights (Q15), then the user decides to turn it on.
+            - **VLAN make-up 2026-12-05 09:40–12:40 (log work/vlan-run-20261205/, report-th.md).** 0 notes in 2
+              sub-topics. Fixed + deployed 12:47: (F3) Hermes' API admission path sends no subagent.* events, the
+              helper result reaches Core only as delegate_task's tool.completed preview (≤500 chars), which Core cut
+              to 160, so every checkpoint said "search again" and Hermes re-delegated; now a "helper done" line of
+              600 chars, helper_running also from delegate_task start/complete, and the checkpoint prompt forbids
+              advising a new search when the helper found pages from two sites. (F6) guard URL regex took a
+              sentence's full stop ("swvlan.html.") -> "not read"; a URL no longer ends with . : ! ?. Open (Admin):
+              F1 Hermes v0.23 delegate_task has no model-facing `toolsets` (ignored; children inherit the parent's
+              tools, only the guard's child_tool_problem keeps them to web) while prompt and guard demand it;
+              F7 tell which read page holds a missing value; F2/F4 whole-page reads fill the 64k context.
+              All fixed + deployed 13:44 (user "แก้ทุก F ตอนนี้"): F1 prompt gives delegate_task(tasks=[{"goal":…}]),
+              guard no longer demands toolsets (a non-web toolset is still refused; child_tool_problem allow-list
+              is the only boundary: re-check sessions.source = 'subagent' after every Hermes update); F2/F4
+              guard cache_read_problem: read_file under the web cache needs limit <= 200 in learning sessions,
+              prompt/skill 1.7.0 say search_files first; F7 cited text includes the cached full page of each
+              opened cited page, refusal names the read page holding the value (value_hint).
+            - **Model order, tiers, 429 fallback, per-job caps (user decisions 2026-12-05 grill Q1-Q9,
+              "yes to all" except Q5 = Gemini only; core with migration 0026_auditor_caps).** Replaces the
+              chain below where they differ. Light chain NORAS_AUDITOR_MODELS_LIGHT (default 3.5-flash-lite,
+              3.1-flash-lite, 3.6-flash, 3.8-flash, 4-hydrogen) for guard, steer, plan, leak, test; Heavy chain
+              NORAS_AUDITOR_MODELS_HEAVY (default 4-hydrogen, 3.8-flash, 3.6-flash, then the lite models marked
+              "small model" in the report) for certificate and night audit. NORAS_AUDITOR_MODELS is no longer
+              read. At most MAX_TRIES = 3 models per question. 429 -> that model rests Retry-After (header or
+              error.details retryDelay) or 60 s, max 1 h, then the next model; RPM/TPM are no longer learned
+              from 429s (0026 cleared learned_rpm/tpm). Caps NORAS_AUDITOR_CAPS
+              "guard=15,steer=6,plan=3,night_parts=6,night_total=150": guard 15 Gemini questions per topic per
+              12 h (the same page/search for the same topic within 12 h reuses the earlier verdict, error
+              'reused'; over the cap = 'cap', the word count stands), steer 6 per topic, plan 3, leak and
+              certificate 1 per exam, night audit at most 6 parts, 150 calls per Bangkok day in total.
+              Every capped job in auditor.job_asks; the report says "⛔ ถึงเพดานการเรียก Gemini".
+              Live 09:28: 3.5-flash-lite gave a bad answer (rested 2 min), 3.1-flash-lite answered; the repeat
+              was reused. Retry-After parsing is unit-tested, not yet seen live.
+            - **Model chain + own token counting (user decisions 2026-12-04 ~17:30, grill Q1–Q6; core with
+              migration 0023_auditor_models; analysis/auditor_models.rs).** No API shows the free-tier limits
+              (checked live: no rate-limit headers; models.list only has token windows; limits only on the
+              AI Studio page behind a login). Chain NORAS_AUDITOR_MODELS (default 3.8-flash, 4-hydrogen,
+              3.7-flash, 3.6-flash, 3.5-flash, 3.5-flash-lite, 3.1-flash-lite), two rounds 20 s apart.
+              503/500/504/timeout/bad answer -> next model, this one rests 2 min; 429 rate_limit -> rests
+              2 min + learns RPM or TPM (90 %); 429 quota -> skipped until midnight Pacific (15:00 Bangkok)
+              + learns RPD; 400/404 -> skipped 24 h. NORAS_AUDITOR_LIMITS "3.8-flash=10/250000/250"
+              (RPM/TPM input/RPD, "-" unknown) beats learned limits; a request that would pass a known
+              limit skips the model before sending. Every attempt in auditor.model_calls; chars per token
+              per model corrected by each answer (auditor.model_state). Request timeout 45 s + 3 s per
+              1000 tokens, max 180 s (a hung 3.8-flash held a 44-token request 180 s). Night audit in parts
+              of NORAS_AUDITOR_CHUNK_TOKENS (40 000, at 2.5 chars/token), 30 s apart, resumable
+              (night_audits.report.parts), joined by one summary call. Report "📊 การใช้ Gemini" per model.
+              `noras-core diag auditor-test` = one live request through the chain + usage. Live 17:27:
+              3.8-flash and 4-hydrogen 503, 3.7-flash timeout, 3.6-flash answered (53 s in all).
+          - **Source list enforced + Typhoon helper first (user decisions 2026-12-04 afternoon, grill Q1–Q12;
+            deployed 14:30: memory-guard (previous: work/memory-guard.before-20261204-tiers; hook revoked,
+            hermes restarted, hooks doctor healthy) and core; policy SKILL.md 1.6.0).**
+            - One list: memory-guard `settings.rs` TIER_A/TIER_B (+ developer.cisco.com); noras-core
+              skills.rs uses `memory_guard::domain_tier`; a test keeps SKILL.md in step (cargo.sh mounts
+              server-ubuntu-1/hermes/skills read-only at /policy-skills).
+            - Cisco GitHub orgs cisco/CiscoDevNet/CiscoTestAutomation (Verified, any stars) = tier A;
+              every Cisco page/forum/repo is ONE source (`source_key` → "web:cisco").
+            - Guard, nightly internet learning (`learning_web_problem`, hook.rs): no web_* before a
+              delegate_task (the Typhoon helper); web_search must name a topic word or the model
+              (`search_query_problem`); web_extract/browser only on A/B hosts (`fetch_host_problem`,
+              GitHub per repo). A cited page without the topic words is no source (`page_on_topic`).
+              Topic = "Topic:" line of the learning request (`session_topic`).
+              2026-12-05 (user "fix all"): topic words are singular (vlans=vlan), filler words dropped
+              (running, including, capture, event...), 5+ letter words ending in e match their forms
+              (create=creating); a page needs 60% of the topic words (min 2; 1-2 words: all); a search
+              may name the model number alone (2960); every read of a page counts and #section = same
+              page; the refusal names only the missing words (tests/guard_flex_20261205.rs).
+              08:15 (user "fix what is still loose"): "mode" is generic; 4-letter topic words count as
+              whole words only; the on-topic check also reads the full cached page of a page the
+              session read (`topic_page_text`, /opt/data/cache/web/extract-index.json); the model alone
+              carries a search only with generic words (`feature_words`).
+            - Q10 fix: a page counts as read only from a web_extract RESULT with content
+              (`pages_read`); the call arguments used to count, so failed URLs were "read".
+            - B-only notes: guard accepts ≥2 B sites with `[note] [B-only]` + conf ต่ำ (`tier_mix_problem`);
+              certification asks Typhoon for b_only {no_tier_a (searches recorded as topic_watch
+              kind "search"), feedback_key/quote (checked word for word), commands_safe}; a failure is
+              not re-judged/appealed; risky commands → needs_admin (report tag "รอ Admin").
+            - Core's Typhoon gives search terms only (reading list and checkpoints); the learning prompt's
+              FIRST step is delegate_task with the topic and the site list.
+            - Not yet seen live: the hook rules and the helper run only in a nightly learning session.
+            - Verify + split (Q1–Q4): the picked topic goes to Typhoon (scope, device, not_duplicate,
+              official_docs). Size rule: one feature, ~4 commands, one model, 1–2 vendor pages; 2–6
+              sub-topics `<parent>/<slug>`, learned in order, one try each, as many as a night allows,
+              the rest next night (sub-topics of a started plan come first). A topic that timed out is
+              ALWAYS split. Refused non-admin topic -> plan status admin, Discord, `/skills` section
+              "🧭 หัวข้อเรียนที่ Typhoon ไม่ผ่าน" (allow -> whole / drop). Admin topics are never refused,
+              only reported. Typhoon down -> learned whole, report "ไม่ได้ verify"; a timed-out topic
+              waits instead. A sub-topic failing 3 times leaves the queue.
+            - While learning (Q5/Q6): Typhoon's reading list (Core checks each page: loads -> passed;
+              403/429 -> passed marked "NOT checked" because www.cisco.com refuses every bot request;
+              broken -> dropped). Hermes v0.23.1 `GET /v1/runs/{id}/events` (SSE tool events) every
+              60 s; checkpoint every 20 min; Typhoon's hints go into the SAME run with
+              `POST /v1/runs/{id}/steer` (no stop, no lost context; tested live 06:00: event seen,
+              steer accepted and obeyed). Hints only: guard rules unchanged. Never in exams.
+            - Note check (Q8): each note the guard filed is checked by Typhoon against NOTE_POLICY
+              (P1–P7) within ~1 min; a flag must name the rule, the claim and decisive proof
+              (evidence_key may be "note"); Core checks it word for word (appeal::rejection_problems).
+              Hermes hears of it at the next checkpoint; a standing flag refuses the note at
+              certification (criterion "policy"), Hermes may appeal 3 times.
+            - Certification (Q7): 4th criterion `on_topic` (note -> the topic that started last before
+              it); "certified" decides (skills.rs no longer passes a note on the three old criteria).
+            - Report (Q9): section "🧭 Typhoon คุมการเรียน" (splits and progress, refused/unverified
+              topics, checkpoints/steers/note checks, flagged notes and their outcome).
+            - Fixed in passing: `exam::parse_json` tried `[` before `{`, so an object ending in a list
+              came back as that inner list (Typhoon's plan failed "no criteria").
+            - Live dry runs: `noras-core supervise-dry vet|reading <topic_key>` and `supervise-dry steer`
+              (inside the core container; nothing saved). Policy skill 1.5.0 (section "The examiner
+              during learning").
+            - Incident 2026-12-04 05:52: Hermes refused new sessions ("retired WAL generation held by
+              PID 183"): state.db-wal/-shm were re-created by root at 03:10 while the gateway held the
+              old ones. Fixed as `hermes doctor` says: restart hermes (never delete the WAL); the
+              writes after 03:10 are kept in /opt/data/state.db.retired-wal-20261203-225211-183.
+            - At deploy: config:edge-protection and config:basic-device have 3 failures (Admin decides,
+              ADMIN_TOPIC_TRIES); tonight's candidates are l2-vs-l3 (will be split), vlans-ports,
+              zabbix:alerting.
+            - Admin (chat 2026-12-04 06:13: "นำกลับมาตอน 8.00 น วันนี้"): both brought back as Typhoon's
+              split plans (`supervise-dry vet <key> --save`, 4 sub-topics each; sub-topics of a split plan
+              are planned even when the parent used up its tries) and a 5-hour make-up 08:00–13:00.
           - Was open (decided 2026-12-03 Q7): Hermes' background review (`memory.nudge_interval: 1`) re-reads
             the whole topic (~36k tokens, 20 min) while the next topic starts; both slow down on the
             CPU and the VLAN topic timed out.
@@ -757,6 +1009,30 @@ Revised 2026-11-24 (SINGLE HOST · REV. 02 · ZABBIX):
     - Zabbix Alerting: Trigger → Action → Webhook to Core and Admin.
     - Grafana + Prometheus (service metrics only).
     - PostgreSQL (Event/Incident), NetBox, Loki, and Oxidized.
+    - **Core waits for PostgreSQL (2026-12-04, user: "แก้ไขเลย").** `noras-core/compose.yaml` core has
+      `depends_on: postgres: condition: service_healthy` (postgres comes from noras-database via the
+      include; `docker compose config` resolves it). Why: on 2026-12-03 after the rename reboot, Core
+      started before postgres, failed `migration failed … Name does not resolve` 29 times (15:07–15:29)
+      and made the whole `compose up server-ubuntu-2` fail, leaving 17 containers created but not
+      started. Previous file: `work/compose.noras-core.before-core-dependson-20261204.yaml`.
+      - `depends_on` is **not** part of compose's config hash, so a plain `up -d` keeps the old Core
+        container. To recreate Core alone: `docker compose -f server-ubuntu-2/compose.yaml up -d
+        --force-recreate --no-deps --no-build --wait --wait-timeout 120 core`. Never `--force-recreate`
+        without a service name (it recreates all 20 services).
+        Done 2026-12-04 05:32 (user-approved, after the daily report): ~10 s gap, healthy, restart
+        count 0, no failed Core alerts. With `--no-deps` the container's depends_on label is empty;
+        `docker compose config` still shows the dependency, which is what start-up uses.
+      - **Open weak spots found 2026-12-04 (recorded only, fix one at a time when the user asks):**
+        - Core has no SIGTERM/shutdown handler (PID 1 via `sh -c … exec`), so `docker stop` waits 10 s and
+          SIGKILLs it; every stop is a hard kill.
+        - A written or practical exam running when Core restarts stays `running` forever
+          (`learning_exams` / `learning.practical_exams`); nothing resets it, so that night has no result.
+        - fluent-bit-mgmt to Core: memory buffer and `Retry_Limit 2` (link-events, syslog alerts), so
+          events during a ~30 s Core gap can be dropped.
+        - Zabbix media type "N.O.R.A.S. Core": 3 attempts 10 s apart, then the alert is failed for good
+          and Core never gets it.
+        - Core restart also stops every in-flight Hermes run (`stop_leftover_runs`); a topic stopped after
+          the learn phase is not retried that night.
 - **Severity names and colours (user decision 2026-11-30, the same everywhere in the project).**
   One source: `noras-rs/crates/noras-common/src/severity.rs`. People see "ไทย (English)" in Zabbix,
   in Discord and in the reports.
@@ -1077,7 +1353,7 @@ Revised 2026-11-24 (SINGLE HOST · REV. 02 · ZABBIX):
   - **Exception to "every port on 127.0.0.1" (user decision 2026-11-30):** the structure page
     alone is published on the tailnet only, with no password, through `tailscale serve`
     (HTTPS, tailnet only, no Funnel; not on the LAN, no ufw change):
-    `https://thanawut-proliant-dl360-gen9.tail996c38.ts.net/webhook/noras-structure?view=canvas`
+    `https://project-athena.tail996c38.ts.net/webhook/noras-structure?view=canvas`
     → proxy `http://127.0.0.1:5678/webhook/noras-structure`. Every other path (editor, REST,
     other webhooks) is 404 there; the n8n editor stays localhost only. Set with
     `sudo tailscale serve --bg --https=443 --set-path=/webhook/noras-structure http://127.0.0.1:5678/webhook/noras-structure`
@@ -1144,6 +1420,11 @@ Revised 2026-11-24 (SINGLE HOST · REV. 02 · ZABBIX):
           failure (`max(...,2m)`).
         - The same run also caught a real internet outage at 22:53, when
           Typhoon and Discord were unreachable.
+      - **Restarts rule (2026-12-04):** a running container with more than 3 restarts is
+        "เฝ้าระวัง" only while it has been up less than 1 hour. Docker's restart count only resets
+        when the container is recreated, so Core stayed yellow at "รีสตาร์ต 29 ครั้ง" for 11 hours
+        after the 2026-12-03 start-up loop. The count is still shown. Previous script:
+        `work/structure-page.before-restart-rule-20261204.js`.
       - **Flowchart** (`?view=flow`, source `n8n/workflows/flowchart.py`) is
         the alert flow end to end, drawn with standard flowchart symbols:
         - Symbols: terminator, process, decision, data, database, document,

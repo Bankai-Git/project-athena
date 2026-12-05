@@ -7,7 +7,7 @@
 // Install: sudo install -m 644 -o root -g root 50-noras-wifi-scan.rules /etc/polkit-1/rules.d/
 polkit.addRule(function (action, subject) {
     if (action.id == "org.freedesktop.NetworkManager.wifi.scan" &&
-        subject.user == "thanawut") {
+        subject.user == "athena") {
         return polkit.Result.YES;
     }
 });

@@ -12,9 +12,17 @@ id "$OLD" >/dev/null; ! id "$NEW" >/dev/null 2>&1 || { echo "$NEW already exists
 [ ! -e "/home/$NEW" ] || { echo "/home/$NEW already exists"; exit 1; }
 [ -d /var/backups/noras-rename-20261203 ] || { echo "run step 1 first (no backup found)"; exit 1; }
 
+# usermod refuses while ANY process of the user exists (man usermod, CAVEATS). 2026-12-03 run: after
+# terminate-user + SIGTERM, the user manager and the Claude desktop helpers survived, so: stop the user
+# manager, SIGTERM, then SIGKILL (this also ends the Claude app, as expected).
 loginctl terminate-user "$OLD" 2>/dev/null || true
+systemctl stop "user@$(id -u "$OLD").service" 2>/dev/null || true
 sleep 3
 pgrep -u "$OLD" >/dev/null && { pkill -u "$OLD" || true; sleep 3; }
+for i in 1 2 3 4 5; do
+  pgrep -u "$OLD" >/dev/null || break
+  pkill -KILL -u "$OLD" || true; sleep 2
+done
 if pgrep -u "$OLD" >/dev/null; then echo "processes of $OLD still running:"; ps -u "$OLD"; exit 1; fi
 
 # login name + home (same filesystem: instant) + primary group  — usermod -m requires -d (man usermod)

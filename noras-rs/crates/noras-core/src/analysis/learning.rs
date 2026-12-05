@@ -13,6 +13,7 @@ use crate::analysis::service::{claim_due, mark_delivered, mark_failed, OutboxRec
 use crate::analysis::sessions::{self, LearningSession, NetCheck, OutageTracker, EXAM_MIN_SECONDS};
 use crate::db::{cut, Pool};
 use crate::integrations::discord::DiscordNotifier;
+use crate::integrations::external_ai::ExternalAIClient;
 use crate::integrations::hermes::HermesClient;
 use crate::integrations::zabbix_api::ZabbixApiClient;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -326,7 +327,8 @@ pub fn pick_topic(candidates: &[(String, String, String)], fresh: &HashSet<Strin
 }
 
 /// Queue the next topic for this session if nothing is queued. Returns the topic key.
-pub async fn plan_topic(pool: &Pool, now: DateTime<Utc>, max_per_night: i64, tz: &str, session_start: Option<DateTime<Utc>>) -> sqlx::Result<Option<String>> {
+pub async fn plan_topic(pool: &Pool, now: DateTime<Utc>, max_per_night: i64, tz: &str, session_start: Option<DateTime<Utc>>,
+                        ai: Option<&ExternalAIClient>, notifier: Option<&DiscordNotifier>) -> sqlx::Result<Option<String>> {
     let night = night_of(now - Duration::hours(5), tz);
     let types: Vec<String> = SESSION_TYPES.iter().map(|s| s.to_string()).collect();
     // 2026-12-02 (review): a topic queued for a later time (tonight's 00:00) does not keep a
@@ -346,11 +348,11 @@ pub async fn plan_topic(pool: &Pool, now: DateTime<Utc>, max_per_night: i64, tz:
     let fresh: HashSet<String> = fresh_rows.into_iter().filter(|(_, r)| !is_empty_result(r.as_deref()))
         .map(|(k, _)| k.split('#').next().unwrap_or(&k).to_string()).collect();
     let candidates = candidate_topics(pool).await;
-    let Some((key, topic, origin)) = pick_topic(&candidates, &fresh, &session_rows) else { return Ok(None) };
+    let Some((key, topic, origin, supervision)) = choose_topic(pool, &candidates, &fresh, &session_rows, ai, notifier).await else { return Ok(None) };
     let topic_id = Uuid::new_v4();
     let mut tx = pool.begin().await?;
-    sqlx::query("INSERT INTO learning_topics (topic_id, topic_key, night, origin, topic, status, session_start) VALUES ($1,$2,$3,$4,$5,'pending',$6)")
-        .bind(topic_id).bind(&key).bind(night).bind(&origin).bind(&topic).bind(session_start).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO learning_topics (topic_id, topic_key, night, origin, topic, status, session_start, supervision) VALUES ($1,$2,$3,$4,$5,'pending',$6,$7)")
+        .bind(topic_id).bind(&key).bind(night).bind(&origin).bind(&topic).bind(session_start).bind(&supervision).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO outbox_records (outbox_id, message_type, payload, status, attempts) VALUES ($1,$2,$3,'pending',0)")
         .bind(Uuid::new_v4()).bind(MSG_LEARN_TOPIC).bind(json!({"topic_id": topic_id.to_string()})).execute(&mut *tx).await?;
     if let Some(pid) = key.strip_prefix("proposal:").and_then(|r| Uuid::parse_str(r.split('#').next().unwrap_or(r)).ok()) {
@@ -367,9 +369,68 @@ pub async fn plan_topic(pool: &Pool, now: DateTime<Utc>, max_per_night: i64, tz:
     Ok(Some(key))
 }
 
+/// 2026-12-04 (user decisions Q1–Q4): the picked topic is verified by Typhoon and a big one is
+/// split; sub-topics come first in later picks (supervisor::expand_candidates). Returns the topic
+/// to queue and its supervision record ({"vet": ok|split|unverified|off, ...}).
+async fn choose_topic(pool: &Pool, candidates: &[(String, String, String)], fresh: &HashSet<String>, session_rows: &[(String, Option<String>)],
+                      ai: Option<&ExternalAIClient>, notifier: Option<&DiscordNotifier>) -> Option<(String, String, String, Value)> {
+    use crate::analysis::supervisor as sup;
+    let Some(ai) = ai else {
+        // no examiner configured: the planner works as before
+        return pick_topic(candidates, fresh, session_rows).map(|(k, t, o)| (k, t, o, json!({"vet": "off"})));
+    };
+    let mut skip: HashSet<String> = HashSet::new();
+    for _ in 0..sup::MAX_VETS * 2 {
+        let plans = sup::load_plans(pool).await;
+        let (fails, timed_out) = sup::failures(pool).await;
+        let cands: Vec<(String, String, String)> = sup::expand_candidates(candidates, &plans, &fails).into_iter()
+            .filter(|(k, _, _)| !skip.contains(sup::base_key(k))).collect();
+        let (key, topic, origin) = pick_topic(&cands, fresh, session_rows)?;
+        let base = sup::base_key(&key).to_string();
+        if let Some(parent) = plans.iter().find(|p| p.subtopics.iter().any(|(k, _)| *k == base)) {
+            return Some((key, topic, origin, json!({"vet": "split", "parent": parent.parent_key})));
+        }
+        let was_timed_out = timed_out.contains(&base);
+        if plans.iter().any(|p| p.parent_key == base && p.status == "whole") && !was_timed_out {
+            return Some((key, topic, origin, json!({"vet": "ok"})));
+        }
+        match sup::vet(pool, ai, &key, &topic, &origin, was_timed_out).await {
+            Ok(v) => {
+                if !v.valid {
+                    if let Some(n) = notifier {
+                        let _ = n.send(&sup::refusal_notice(&key, &topic, &origin, &v), Some("N.O.R.A.S. หัวข้อเรียน")).await;
+                    }
+                    if origin != "admin" {
+                        sup::save_plan(pool, &key, &topic, &origin, "admin", &v).await;
+                        skip.insert(base);
+                        continue;
+                    }
+                }
+                let status = if v.subtopics.is_empty() { "whole" } else { "split" };
+                sup::save_plan(pool, &key, &topic, &origin, status, &v).await;
+                if status == "whole" {
+                    return Some((key, topic, origin, json!({"vet": "ok", "admin_flagged": !v.valid})));
+                }
+                // split: the next round picks its first sub-topic
+            }
+            Err(e) if was_timed_out => {
+                // a topic that ran out of time is not learned whole again unverified (Q4)
+                tracing::warn!("{key} timed out before and Typhoon could not split it ({e}); it waits for the next night");
+                skip.insert(base);
+            }
+            Err(e) => {
+                tracing::warn!("Learning {key} without Typhoon's verification: {e}");
+                return Some((key, topic, origin, json!({"vet": "unverified", "error": head(&e.to_string(), 300)})));
+            }
+        }
+    }
+    None
+}
+
 /// User decision 2026-11-27: during the learning phase Hermes only TAKES NOTES. Skills are
 /// written after the written and practical exams, from the notes.
 pub fn build_topic_prompt(topic_id: &str, topic: &str, pages: u32, noras: bool) -> String {
+    let sites = format!("{}, {}", memory_guard::TIER_A_DOMAINS.join(", "), memory_guard::TIER_B_DOMAINS.join(", "));
     if noras {
         return format!(
             "N.O.R.A.S. learning request {topic_id} (N.O.R.A.S. system)\n\
@@ -388,9 +449,12 @@ Reply with one line: how many notes you recorded, or why none."
 Load and follow skill noras-learning-policy exactly.\n\
 Topic: {topic}\n\
 - Search with generic terms only (model, OS version, error text); never IP/MAC addresses, internal host names or secrets.\n\
-- Read {pages} pages with web_extract (start with 3; read up to {pages} only if you still need them), at least one of them tier-A (vendor or standard); every note needs two trusted pages from DIFFERENT sites that agree. Cite only pages that load (the guard checks every link).\n\
-- To save time you may give a sub-agent (delegate_task, toolsets [\"web\"], at most 6 tool calls) a generic search; read its best pages yourself before citing them.\n\
+- FIRST step, before any search of your own: call delegate_task once, exactly as delegate_task(tasks=[{{\"goal\": \"<the goal below>\"}}]) (one task, only a goal: there is no toolsets argument, the helper may only search and open public pages), with this goal: \"Find 3 to 5 pages about: {topic}. Open pages only on these sites: {sites}. Open pages from at least TWO different sites: a Cisco page AND a page from another site on the list (e.g. networklessons.com or packetlife.net; all cisco.com pages count as one site). Search with the topic words and the device model, open each page with web_extract, and reply with each page's URL and the paragraphs about the topic copied word for word. Never invent text.\" The pages it opened count as read for you: take your notes from them.\n\
+- Fetched pages are cached in ~/.hermes/cache/web. Read them in pieces: find the lines first with search_files (target content, pattern = the command or keyword), then read_file with offset and a limit of at most 200 lines; never a whole page (a whole page fills your memory, the guard refuses it).\n\
+- Search yourself only after the helper answered, and only to fill a gap (e.g. a second site): read up to {pages} pages with web_extract. Searches must name the topic or the device model, and only sites on the source list can be opened (the guard refuses the rest).\n\
+- Every note needs two trusted pages from DIFFERENT sites that agree, at least one tier A (vendor or standard; all Cisco pages and Cisco GitHub count as one site). Only when NO tier A page covers the point: two tier B sites that agree, the note starting \"[note] [B-only]\" and conf: ต่ำ. Cite only pages that load (the guard checks every link).\n\
 - Aim for 3 to 5 [note]s, one per distinct point (e.g. a symptom and its message, a cause, a show command and what to look for, a fix). Keep each note short and write only what the pages actually say; do not add causes, numbers or commands from your own memory.\n\
+- Cite only pages you OPENED with web_extract (a search result is not a read page), and copy every IP address, number and `command` exactly from a page the note cites. If the page is about another switch model (e.g. Catalyst 2960-L or 3560/3750), say so in the note (\"On the Catalyst 3560/3750 …\"); never write it as a fact about our 2960S.\n\
 - This phase is NOTE-TAKING ONLY: do not create or patch skills now (that happens after the written and practical exams, from your notes). Save each note with the memory tool: action add, content starting with \"[note]\", the facts/commands/symptoms you confirmed, and a last line 'src: <a>, <b> | conf: ต่ำ/กลาง/สูง | YYYY-MM-DD'. The guard files it in the N.O.R.A.S. notebook and answers 'note recorded'; that is success, do not resend it.\n\
 - Your notes are all you may use in the exams (no internet then), so write what you need to answer questions and to configure/check a real Cisco device safely.\n\
 - If a tool call fails or the network drops, retry it; do not give up on the topic. Once you have read two trusted pages that agree, you MUST record at least one [note].\n\
@@ -435,10 +499,12 @@ async fn filed_notes(since: DateTime<Utc>) -> Option<usize> {
 /// background review runs only outside learning sessions; inside one it took the CPU from the
 /// next topic (two timeouts on 2026-12-02/03).
 pub fn managed_config_text(review_on: bool) -> &'static str {
+    // Both triggers of the review (Hermes v0.23.1 agent/agent_init.py: memory.nudge_interval and
+    // skills.creation_nudge_interval) are pinned to 0 in a session; outside, nothing is pinned.
     if review_on {
-        "# written by N.O.R.A.S. Core: outside learning sessions the background review is on\nmemory:\n  nudge_interval: 1\n"
+        "# written by N.O.R.A.S. Core: no learning session - Hermes' own config.yaml applies\n{}\n"
     } else {
-        "# written by N.O.R.A.S. Core: learning session - no background review (alerts and topics get the CPU)\nmemory:\n  nudge_interval: 0\n"
+        "# written by N.O.R.A.S. Core: learning session - no background review (alerts and topics get the CPU)\nmemory:\n  nudge_interval: 0\nskills:\n  creation_nudge_interval: 0\n"
     }
 }
 
@@ -459,16 +525,37 @@ pub fn set_background_review(on: bool) {
     }
 }
 
-pub async fn learn_topic(pool: &Pool, hermes: &HermesClient, topic_id: Uuid, seconds_left: f64) -> anyhow::Result<()> {
+pub async fn learn_topic(pool: &Pool, hermes: &HermesClient, topic_id: Uuid, seconds_left: f64, ai: Option<&ExternalAIClient>) -> anyhow::Result<()> {
+    use crate::analysis::supervisor as sup;
     let row: Option<(String, String, String)> = sqlx::query_as("SELECT status, topic, topic_key FROM learning_topics WHERE topic_id = $1").bind(topic_id).fetch_optional(pool).await?;
     let Some((status, topic, key)) = row else { return Ok(()) };
     if status == "completed" {
         return Ok(());
     }
-    let prompt = build_topic_prompt(&topic_id.to_string(), &topic, pages_for(seconds_left), key.starts_with("noras:"));
-    sqlx::query("UPDATE learning_topics SET status = 'learning' WHERE topic_id = $1").bind(topic_id).execute(pool).await?;
+    let noras = sup::is_noras(&key);
+    let mut prompt = build_topic_prompt(&topic_id.to_string(), &topic, pages_for(seconds_left), noras);
     let started = Utc::now();
-    let result = hermes.analyze(&prompt).await?;
+    sqlx::query("UPDATE learning_topics SET status = 'learning', started_at = $2 WHERE topic_id = $1").bind(topic_id).bind(started).execute(pool).await?;
+    // 2026-12-04 (Q5/Q8): Typhoon suggests pages first, then watches the run and checks each note
+    let mut hermes = hermes.clone();
+    let mut watcher = None;
+    if let Some(ai) = ai {
+        if !noras {
+            let block = sup::reading_list(pool, ai, topic_id, &topic).await;
+            if !block.is_empty() {
+                prompt = prompt.replacen("\nReply with one line:", &format!("\n{}Reply with one line:", block), 1);
+            }
+        }
+        let w = sup::Watcher::new(pool.clone(), ai.clone(), topic_id, &topic, started);
+        hermes = hermes.with_watch(sup::NOTE_CHECK_SECS as f64, w.as_watch_fn());
+        watcher = Some(w);
+    }
+    let result = hermes.analyze(&prompt).await;
+    if let Some(w) = &watcher {
+        // the notes filed in the last minute are checked too (no one to tell now: the flag stands)
+        let _ = w.check_notes().await;
+    }
+    let result = result?;
     let text = verified_result(&result.text, filed_notes(started).await);
     sqlx::query("UPDATE learning_topics SET status = 'completed', result = $2, error = NULL, completed_at = now() WHERE topic_id = $1")
         .bind(topic_id).bind(head(&text, 2000)).execute(pool).await?;
@@ -501,6 +588,22 @@ pub enum Act {
     Practical { deadline: DateTime<Utc> },
     /// claim one learning message; Hermes may run `timeout` seconds (the learning phase)
     Learn { timeout: f64 },
+    /// 2026-12-04 (Q3): the practical exam is done or skipped: the session ends now
+    Close,
+}
+
+/// 2026-12-04 (user decisions Q1–Q8): what really happened in this session, so a phase that
+/// finished early moves the next one up. Default = the old fixed clock.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Progress {
+    /// learning found nothing left to do (Q1) at this time
+    pub learning_ended: Option<DateTime<Utc>>,
+    /// the written exam has a result (not still running)
+    pub exam_finished: bool,
+    /// the practical exam has a result (completed, skipped or failed)
+    pub practical_finished: bool,
+    /// early moves and closing apply (the examiner is configured)
+    pub early: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -515,9 +618,11 @@ pub struct Decision {
 /// `net`: (web_ok, ai_ok) when the Internet check is wired; `exam_done`/`practical_done` are
 /// None when that part is not configured; `enough_skills` is asked only when it matters.
 pub fn decide(now: DateTime<Utc>, sess: &LearningSession, net: Option<(bool, bool)>, enough_skills: impl FnOnce() -> bool,
-              exam_done: Option<bool>, practical_done: Option<bool>) -> Decision {
-    let seconds = ((sess.end - now).num_milliseconds() as f64 / 1000.0).max(0.0);
-    let (learn_end, written_end) = phases(sess);
+              exam_done: Option<bool>, practical_done: Option<bool>, p: &Progress) -> Decision {
+    let (learn_clock, written_clock) = phases(sess);
+    // Q1/Q2: learning that ended early moves the written exam up; it keeps its normal length
+    let learn_end = if p.early { p.learning_ended.map(|t| t.min(learn_clock)).unwrap_or(learn_clock) } else { learn_clock };
+    let written_end = learn_end + (written_clock - learn_clock);
     let learn_left = (learn_end - now).num_milliseconds() as f64 / 1000.0;
     let learning_open = learn_left >= 600.0;
     let (mut web_ok, mut ai_ok) = (true, true);
@@ -539,15 +644,82 @@ pub fn decide(now: DateTime<Utc>, sess: &LearningSession, net: Option<(bool, boo
         if !ai_ok && written_left > EXAM_MIN_SECONDS {
             return Decision { tracker, plan_topic: plan, act: Act::Nothing }; // wait for the external AI
         }
-        return Decision { tracker, plan_topic: plan, act: Act::Exam { deadline: Utc::now() + secs(written_left.max(300.0) - 60.0) } };
+        return Decision { tracker, plan_topic: plan, act: Act::Exam { deadline: now + secs(written_left.max(300.0) - 60.0) } };
     }
-    if practical_done == Some(false) && now >= written_end {
-        return Decision { tracker, plan_topic: plan, act: Act::Practical { deadline: Utc::now() + secs(seconds - 60.0) } };
+    // Q2: the practical exam starts when the written exam has its result; started before its
+    // clock time it gets its normal length (the rest of the session after the written phase)
+    let exam_over = exam_done == Some(true) && p.early && p.exam_finished;
+    if practical_done == Some(false) && (now >= written_end || exam_over) {
+        let end = if now < written_clock { (now + (sess.end - written_clock)).min(sess.end) } else { sess.end };
+        return Decision { tracker, plan_topic: plan, act: Act::Practical { deadline: end - Duration::seconds(60) } };
+    }
+    // Q3: the practical exam is done or skipped (or not configured): the session ends now
+    if exam_over && practical_done.map(|d| d && p.practical_finished).unwrap_or(true) {
+        return Decision { tracker, plan_topic: false, act: Act::Close };
     }
     if !learning_open || !web_ok {
         return Decision { tracker, plan_topic: plan, act: Act::Nothing };
     }
     Decision { tracker, plan_topic: plan, act: Act::Learn { timeout: learn_left } }
+}
+
+/// "1 ชม. 25 นาที"
+pub fn thai_span(d: Duration) -> String {
+    let m = d.num_minutes().max(0);
+    match (m / 60, m % 60) {
+        (0, m) => format!("{m} นาที"),
+        (h, 0) => format!("{h} ชม."),
+        (h, m) => format!("{h} ชม. {m} นาที"),
+    }
+}
+
+/// The real phase times of a closed session, for the Discord notice (Q8).
+pub fn phase_summary(start: DateTime<Utc>, rows: &PhaseRow, closed: DateTime<Utc>, planned_end: DateTime<Utc>, tz: &str) -> String {
+    let z = crate::analysis::sessions::tz_of(tz);
+    let t = |d: Option<DateTime<Utc>>| d.map(|d| d.with_timezone(&z).format("%H:%M").to_string()).unwrap_or_else(|| "-".into());
+    let mut out = format!("🏁 ปิดรอบเรียน {}", t(Some(closed)));
+    if planned_end - closed > Duration::minutes(2) {
+        out += &format!(" เร็วกว่ากำหนด {} (เดิม {})", thai_span(planned_end - closed), t(Some(planned_end)));
+    }
+    out += &format!("\n📚 เรียน {}–{}", t(Some(start)), t(rows.learning_ended_at.or(rows.written_started_at)));
+    if !rows.learning_end_reason.is_empty() {
+        out += &format!(" ({})", rows.learning_end_reason);
+    }
+    out += &format!("\n📝 สอบข้อเขียน {}–{}", t(rows.written_started_at), t(rows.written_ended_at));
+    out += &format!("\n🧪 สอบปฏิบัติ {}–{}", t(rows.practical_started_at), t(rows.practical_ended_at));
+    out
+}
+
+#[derive(Debug, Clone, Default, sqlx::FromRow)]
+pub struct PhaseRow {
+    pub idle_since: Option<DateTime<Utc>>,
+    pub learning_ended_at: Option<DateTime<Utc>>,
+    pub learning_end_reason: String,
+    pub written_started_at: Option<DateTime<Utc>>,
+    pub written_ended_at: Option<DateTime<Utc>>,
+    pub practical_started_at: Option<DateTime<Utc>>,
+    pub practical_ended_at: Option<DateTime<Utc>>,
+}
+
+pub async fn phase_row(pool: &Pool, start: DateTime<Utc>) -> sqlx::Result<PhaseRow> {
+    Ok(sqlx::query_as("SELECT idle_since, learning_ended_at, learning_end_reason, written_started_at, written_ended_at, practical_started_at, \
+                       practical_ended_at FROM learning.session_phases WHERE session_start = $1")
+        .bind(start).fetch_optional(pool).await?.unwrap_or_default())
+}
+
+/// Set one time column of this session's phase row (column names are fixed in code).
+async fn mark_phase(pool: &Pool, start: DateTime<Utc>, column: &str, at: Option<DateTime<Utc>>) -> sqlx::Result<()> {
+    debug_assert!(["idle_since", "learning_ended_at", "written_started_at", "written_ended_at", "practical_started_at", "practical_ended_at", "closed_at"].contains(&column));
+    sqlx::query(&format!("INSERT INTO learning.session_phases (session_start, {column}) VALUES ($1, $2) \
+                          ON CONFLICT (session_start) DO UPDATE SET {column} = $2"))
+        .bind(start).bind(at).execute(pool).await?;
+    Ok(())
+}
+
+/// A session Core closed early (Q3) is over for Core.
+pub async fn session_closed(pool: &Pool, start: DateTime<Utc>) -> sqlx::Result<bool> {
+    Ok(sqlx::query_scalar::<_, bool>("SELECT closed_at IS NOT NULL FROM learning.session_phases WHERE session_start = $1")
+        .bind(start).fetch_optional(pool).await?.unwrap_or(false))
 }
 
 /// Runs learning only inside a session and only while no alert analysis is waiting. It is
@@ -575,6 +747,14 @@ impl LearningWorker {
     }
 
     /// One exam per learning session (night or make-up).
+    async fn notify(&self, text: &str) {
+        if let Some(n) = &self.notifier {
+            if let Err(e) = n.send(text, Some("N.O.R.A.S. รอบเรียน")).await {
+                tracing::warn!("Session notice not sent: {e}");
+            }
+        }
+    }
+
     async fn exam_done(&self, session_start: DateTime<Utc>) -> sqlx::Result<bool> {
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM learning_exams WHERE started_at >= $1").bind(session_start).fetch_one(&self.pool).await?;
         Ok(n > 0)
@@ -639,6 +819,11 @@ impl LearningWorker {
         } else {
             None
         };
+        // 2026-12-04 (Q3): a session Core closed early is over
+        let sess = match sess {
+            Some(s) if self.exam.is_some() && session_closed(&self.pool, s.start).await? => None,
+            other => other,
+        };
         set_background_review(sess.is_none());
         let Some(sess) = sess else {
             if let Err(e) = self.between_sessions(now).await {
@@ -647,7 +832,11 @@ impl LearningWorker {
             // admin-confirmed resolutions are learned here, outside the sessions (2026-12-01),
             // and never so close to the night session that one could still run when it starts
             let soon = now + Duration::seconds(RESOLUTION_SECONDS as i64 + 300);
-            if self.analysis_waiting().await? || in_learning_window(soon, &self.window, &self.tz) {
+            let ahead = match sessions::regular_session(soon, &self.window, &self.tz) {
+                Some(next) => !(self.exam.is_some() && session_closed(&self.pool, next.start).await?),
+                None => false,
+            };
+            if self.analysis_waiting().await? || ahead {
                 return Ok(0);
             }
             return self.learn_resolution().await;
@@ -675,7 +864,17 @@ impl LearningWorker {
             Some(p) => Some(p.done(sess.start).await?),
             None => None,
         };
-        let d = decide(now, &sess, net, || enough, exam_done, practical_done);
+        let row = phase_row(&self.pool, sess.start).await?;
+        let progress = Progress {
+            learning_ended: row.learning_ended_at,
+            exam_finished: self.exam.is_some() && sqlx::query_scalar::<_, i64>("SELECT count(*) FROM learning_exams WHERE started_at >= $1 AND status <> 'running'")
+                .bind(sess.start).fetch_one(&self.pool).await? > 0,
+            practical_finished: self.practical.is_some() && sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM learning.practical_exams WHERE session_start = $1 AND status IN ('completed', 'skipped', 'failed')")
+                .bind(sess.start).fetch_one(&self.pool).await? > 0,
+            early: self.exam.is_some(),
+        };
+        let d = decide(now, &sess, net, || enough, exam_done, practical_done, &progress);
         if let Some(tracker) = &self.tracker {
             match d.tracker {
                 Some(false) => tracker.down(sess.start, now, &detail).await?,
@@ -683,20 +882,63 @@ impl LearningWorker {
                 None => {}
             }
         }
+        let mut planned = None;
         if d.plan_topic {
             // Keep learning (up to max_topics) until this session has the minimum of skills.
-            plan_topic(&self.pool, now, self.max_topics, &self.tz, Some(sess.start)).await?;
+            planned = plan_topic(&self.pool, now, self.max_topics, &self.tz, Some(sess.start), self.exam.as_ref().map(|e| &e.external), self.notifier.as_ref()).await?;
+        }
+        // 2026-12-04 (Q1): nothing left to learn, seen twice at least 9 minutes apart -> the written exam now
+        let (learn_clock, written_clock) = phases(&sess);
+        if progress.early && row.learning_ended_at.is_none() && now < learn_clock && exam_done == Some(false)
+            && net.map(|(w, _)| w).unwrap_or(true) && matches!(d.act, Act::Learn { .. } | Act::Nothing) {
+            let types: Vec<String> = SESSION_TYPES.iter().map(|s| s.to_string()).collect();
+            let busy: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox_records WHERE message_type = ANY($1) \
+                 AND (status = 'processing' OR (status = 'pending' AND available_at < $2))")
+                .bind(&types).bind(learn_clock).fetch_one(&self.pool).await?;
+            let nothing_left = enough || (d.plan_topic && planned.is_none());
+            if busy == 0 && nothing_left {
+                match row.idle_since {
+                    None => mark_phase(&self.pool, sess.start, "idle_since", Some(now)).await?,
+                    Some(t) if now - t >= Duration::minutes(9) => {
+                        let reason = if enough { "เรียนครบตามขั้นต่ำแล้ว" } else { "ไม่มีหัวข้อเหลือให้เรียน" };
+                        mark_phase(&self.pool, sess.start, "learning_ended_at", Some(now)).await?;
+                        sqlx::query("UPDATE learning.session_phases SET learning_end_reason = $2 WHERE session_start = $1")
+                            .bind(sess.start).bind(reason).execute(&self.pool).await?;
+                        self.notify(&format!("📚→📝 {reason} · เริ่มสอบข้อเขียนเร็วกว่ากำหนด {}", thai_span(learn_clock - now))).await;
+                        return Ok(1); // the next step starts the written exam
+                    }
+                    Some(_) => {}
+                }
+            } else if row.idle_since.is_some() {
+                mark_phase(&self.pool, sess.start, "idle_since", None).await?;
+            }
         }
         match d.act {
             Act::Nothing => Ok(0),
             Act::Exam { deadline } => {
                 // the written exam, closed book, from this session's notes (once)
+                mark_phase(&self.pool, sess.start, "written_started_at", Some(now)).await?;
                 self.exam.as_ref().unwrap().run(now, deadline, sess.start).await;
+                mark_phase(&self.pool, sess.start, "written_ended_at", Some(Utc::now())).await?;
                 Ok(1)
             }
             Act::Practical { deadline } => {
                 // the practical exam on the real devices, then the skills are written
+                if now + Duration::minutes(2) < written_clock {
+                    self.notify(&format!("📝→🧪 สอบข้อเขียนเสร็จแล้ว · เริ่มสอบปฏิบัติเร็วกว่ากำหนด {}", thai_span(written_clock - now))).await;
+                }
+                mark_phase(&self.pool, sess.start, "practical_started_at", Some(now)).await?;
                 self.practical.as_ref().unwrap().run(now, deadline, sess.start).await;
+                mark_phase(&self.pool, sess.start, "practical_ended_at", Some(Utc::now())).await?;
+                Ok(1)
+            }
+            Act::Close => {
+                // Q3/Q7/Q8: the session ends now; the auditor's night audit may start at once
+                mark_phase(&self.pool, sess.start, "closed_at", Some(now)).await?;
+                sqlx::query("UPDATE learning.session_phases SET planned_end = $2 WHERE session_start = $1").bind(sess.start).bind(sess.end).execute(&self.pool).await?;
+                crate::analysis::auditor::queue_night(&self.pool, sess.start, now).await;
+                let row = phase_row(&self.pool, sess.start).await?;
+                self.notify(&phase_summary(sess.start, &row, now, sess.end, &self.tz)).await;
                 Ok(1)
             }
             Act::Learn { timeout } => {
@@ -717,7 +959,7 @@ impl LearningWorker {
                         }
                     } else {
                         match record.payload.get("topic_id").and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok()) {
-                            Some(id) => learn_topic(&self.pool, &hermes, id, timeout).await,
+                            Some(id) => learn_topic(&self.pool, &hermes, id, timeout, self.exam.as_ref().map(|e| &e.external)).await,
                             None => Err(anyhow::anyhow!("KeyError: topic_id")),
                         }
                     };
@@ -848,28 +1090,84 @@ mod tests {
     }
     #[test]
     fn pause_and_resume() {
-        let d = decide(bkk(2, 0), &night(), Some((false, true)), || false, None, None);
+        let d = decide(bkk(2, 0), &night(), Some((false, true)), || false, None, None, &Progress::default());
         assert_eq!(d, Decision { tracker: Some(false), plan_topic: false, act: Act::Nothing });
-        let d = decide(bkk(2, 30), &night(), Some((true, true)), || false, None, None);
+        let d = decide(bkk(2, 30), &night(), Some((true, true)), || false, None, None, &Progress::default());
         assert_eq!(d.tracker, Some(true));
         assert!(d.plan_topic);
         assert!(matches!(d.act, Act::Learn { timeout } if (timeout - 1800.0).abs() < 1.0));
-        assert!(!decide(bkk(2, 30), &night(), Some((true, true)), || true, None, None).plan_topic, "enough skills");
+        assert!(!decide(bkk(2, 30), &night(), Some((true, true)), || true, None, None, &Progress::default()).plan_topic, "enough skills");
         // 13 min left: an already planned topic may still run, but no new topic is planned
-        let d = decide(bkk(2, 47), &night(), Some((true, true)), || false, None, None);
+        let d = decide(bkk(2, 47), &night(), Some((true, true)), || false, None, None, &Progress::default());
         assert!(!d.plan_topic);
         assert!(matches!(d.act, Act::Learn { .. }));
     }
     #[test]
     fn exam_waits_for_the_external_ai_while_there_is_time() {
-        let d = decide(bkk(3, 20), &night(), Some((true, false)), || false, Some(false), None);
+        let d = decide(bkk(3, 20), &night(), Some((true, false)), || false, Some(false), None, &Progress::default());
         assert_eq!(d.act, Act::Nothing); // 40 min left: wait
-        let d = decide(bkk(3, 40), &night(), Some((true, false)), || false, Some(false), None);
+        let d = decide(bkk(3, 40), &night(), Some((true, false)), || false, Some(false), None, &Progress::default());
         assert!(matches!(d.act, Act::Exam { .. })); // 20 min left: run
-        let d = decide(bkk(4, 10), &night(), Some((true, true)), || false, Some(true), Some(false));
+        let d = decide(bkk(4, 10), &night(), Some((true, true)), || false, Some(true), Some(false), &Progress::default());
         assert!(matches!(d.act, Act::Practical { .. }));
-        let d = decide(bkk(4, 10), &night(), Some((true, true)), || false, Some(true), Some(true));
+        let d = decide(bkk(4, 10), &night(), Some((true, true)), || false, Some(true), Some(true), &Progress::default());
         assert_eq!(d.act, Act::Nothing);
+    }
+    fn early() -> Progress {
+        Progress { early: true, ..Default::default() }
+    }
+    #[test]
+    fn a_phase_that_finishes_early_moves_the_next_one_up() {
+        // 2026-12-04 (Q1/Q2): learning ended 01:30 -> the written exam now, one hour long
+        let p = Progress { learning_ended: Some(bkk(1, 30)), ..early() };
+        match decide(bkk(1, 31), &night(), Some((true, true)), || true, Some(false), Some(false), &p).act {
+            Act::Exam { deadline } => assert_eq!(deadline, bkk(2, 30) - Duration::seconds(60)),
+            other => panic!("{other:?}"),
+        }
+        assert!(!decide(bkk(1, 31), &night(), Some((true, true)), || false, Some(false), Some(false), &p).plan_topic, "no more planning");
+        // the written exam has its result at 02:05 -> the practical exam now, one hour long
+        let p = Progress { learning_ended: Some(bkk(1, 30)), exam_finished: true, ..early() };
+        match decide(bkk(2, 5), &night(), Some((true, true)), || true, Some(true), Some(false), &p).act {
+            Act::Practical { deadline } => assert_eq!(deadline, bkk(3, 5) - Duration::seconds(60)),
+            other => panic!("{other:?}"),
+        }
+        // the practical exam is done (or skipped) -> the session closes
+        let p = Progress { learning_ended: Some(bkk(1, 30)), exam_finished: true, practical_finished: true, ..early() };
+        assert_eq!(decide(bkk(2, 20), &night(), Some((true, true)), || true, Some(true), Some(true), &p).act, Act::Close);
+    }
+    #[test]
+    fn without_early_moves_the_clock_rules_as_before() {
+        let p = Progress { learning_ended: Some(bkk(1, 30)), exam_finished: true, practical_finished: true, early: false };
+        assert!(matches!(decide(bkk(1, 31), &night(), Some((true, true)), || true, Some(false), Some(false), &p).act, Act::Learn { .. } | Act::Nothing));
+        assert_eq!(decide(bkk(4, 30), &night(), Some((true, true)), || true, Some(true), Some(true), &p).act, Act::Nothing, "no early close");
+    }
+    #[test]
+    fn a_running_exam_is_not_skipped_and_the_normal_end_keeps_the_given_back_time() {
+        // exam row exists but still running (e.g. Core restarted mid-exam): no practical before 04:00
+        let p = Progress { exam_finished: false, ..early() };
+        assert_eq!(decide(bkk(3, 30), &night(), Some((true, true)), || true, Some(true), Some(false), &p).act, Act::Nothing);
+        // the written exam ends on time: the practical exam keeps the whole rest of the session
+        let p = Progress { exam_finished: true, ..early() };
+        match decide(bkk(4, 0), &night(), Some((true, true)), || true, Some(true), Some(false), &p).act {
+            Act::Practical { deadline } => assert_eq!(deadline, night().end - Duration::seconds(60)),
+            other => panic!("{other:?}"),
+        }
+        // no practical exam configured: close as soon as the written exam has its result
+        assert_eq!(decide(bkk(3, 10), &night(), Some((true, true)), || true, Some(true), None, &p).act, Act::Close);
+        // a practical exam still running is not closed over
+        let p = Progress { exam_finished: true, practical_finished: false, ..early() };
+        assert_eq!(decide(bkk(4, 30), &night(), Some((true, true)), || true, Some(true), Some(true), &p).act, Act::Nothing);
+    }
+    #[test]
+    fn spans_and_the_closing_summary_read_in_thai() {
+        assert_eq!(thai_span(Duration::minutes(85)), "1 ชม. 25 นาที");
+        assert_eq!(thai_span(Duration::minutes(120)), "2 ชม.");
+        assert_eq!(thai_span(Duration::minutes(7)), "7 นาที");
+        let row = PhaseRow { learning_ended_at: Some(bkk(1, 30)), learning_end_reason: "เรียนครบตามขั้นต่ำแล้ว".into(), written_started_at: Some(bkk(1, 31)),
+                             written_ended_at: Some(bkk(2, 5)), practical_started_at: Some(bkk(2, 5)), practical_ended_at: Some(bkk(2, 20)), ..Default::default() };
+        let t = phase_summary(night().start, &row, bkk(2, 20), night().end, "Asia/Bangkok");
+        assert!(t.contains("ปิดรอบเรียน 02:20 เร็วกว่ากำหนด 2 ชม. 40 นาที (เดิม 05:00)"), "{t}");
+        assert!(t.contains("📚 เรียน 00:00–01:30 (เรียนครบตามขั้นต่ำแล้ว)") && t.contains("🧪 สอบปฏิบัติ 02:05–02:20"), "{t}");
     }
     #[test]
     fn retry_once_after_no_notes() {
@@ -905,13 +1203,20 @@ mod tests {
 
     #[test]
     fn prompts() {
+        // 2026-12-04 VLAN make-up: the helper opened 7 cisco.com pages and nothing else, so no note
+        // could have its second site and Hermes cited a page it never opened
+        assert!(build_topic_prompt("t0", "VLAN trunks", 4, false).contains("at least TWO different sites"));
         let p = build_topic_prompt("t1", "VLAN trunks", 4, false);
         assert!(p.starts_with("N.O.R.A.S. learning request t1 (nightly internet)\n"));
-        assert!(p.contains("read up to 4 only if"));
+        assert!(p.contains("read up to 4 pages"));
         let n = build_topic_prompt("t2", "N.O.R.A.S. system: alert flow", 3, true);
         assert!(n.contains("/opt/noras/docs") && n.contains("noras:code:") && n.contains("at most 3 files"));
         assert_eq!((pages_for(7200.0), pages_for(4000.0), pages_for(1900.0)), (5, 4, 3));
         assert!(p.contains("NOTE-TAKING ONLY") && p.contains("[note]") && p.contains("MUST record at least one [note]"));
+        assert!(p.contains("OPENED with web_extract") && p.contains("On the Catalyst 3560/3750"));
+        // 2026-12-04 (user decision Q8): the Typhoon helper searches first, on the source list
+        assert!(p.contains("FIRST step") && p.contains("delegate_task") && p.contains("delegate_task(tasks=[{\"goal\"") && p.contains("at most 200 lines") && p.contains("networklessons.com"), "{p}");
+        assert!(p.contains("only sites on the source list can be opened") && p.contains("[B-only]"), "{p}");
         let ev = LearnEvent { learning_id: Uuid::nil(), zabbix_event_id: "42".into(), host: "sw".into(), problem_name: "p".into(), admin_note: "fixed".into() };
         let p = build_learn_prompt(&ev, None, 2);
         assert!(p.contains("admin:ack:42") && p.contains("zabbix:event:42") && p.contains("(none)") && p.contains("\"same_problem_on_this_host_last_30_days\": 2"));
@@ -919,7 +1224,10 @@ mod tests {
 
     #[test]
     fn the_background_review_is_off_in_learning_sessions() {
-        assert!(managed_config_text(false).contains("nudge_interval: 0"));
-        assert!(managed_config_text(true).contains("nudge_interval: 1"));
+        // 2026-12-03 09:21: the skills review (skills.creation_nudge_interval) still ran in a session
+        let off = managed_config_text(false);
+        assert!(off.contains("memory:\n  nudge_interval: 0") && off.contains("skills:\n  creation_nudge_interval: 0"), "{off}");
+        // outside a session nothing is pinned: the administrator's own config.yaml applies
+        assert!(!managed_config_text(true).contains("nudge_interval"));
     }
 }

@@ -91,3 +91,50 @@ Watch log: `watch.log` (watcher 16:15–21:20). First session on hermes-sandbox.
 - 06:55 SUSPECT search_files /opt/data/noras/notes: read-only, "Path not found" in the sandbox (correct).
 - 07:39 config:l2-basic: a note citing cisco.com only was refused (needs 2 sites); Hermes is looking
   for a second site (networklessons) — rule working.
+- 09:43 config:edge-protection timed out (2329 s, 5 tool calls, 0 notes). A Hermes background review ran
+  at 09:21 although Core had pinned memory.nudge_interval: 0: the SKILLS review has its own trigger,
+  skills.creation_nudge_interval (5 in config.yaml). Fixed in code + test (Core now pins both to 0 in a
+  session and pins nothing outside); deploy after this make-up (a Core restart would stop the run).
+- 07:51 config:l2-basic: Hermes said 4 notes, the guard filed 2 (stored as 2). 09:04 config:l3-basic: 5/5.
+- 09:44–09:48 two exam question batches from Typhoon: "no JSON found" (probably cut at max_tokens 4000;
+  the raw reply is not logged — add a log line). Enough questions came from later batches.
+- 09:54 watcher: "state.db: database disk image is malformed" — a host read during a WAL checkpoint;
+  PRAGMA quick_check = ok from the host and from inside Hermes. No damage.
+- 09:59 written exam 9/10, certified; 6 of 7 notes certified (note-1, 3–7). FIRST REAL APPEAL CASE note-2:
+  * note-2 claimed "VLAN 1 has default IP 10.0.0.1/24" — not in either cited page (checked): Hermes
+    invented it, and the GUARD LET IT THROUGH (grounding does not check specific values such as IPs or
+    numbers against the evidence). Admin decision: make the guard require IPs/numbers/commands in a
+    note to appear in its evidence?
+  * Typhoon refused correctly but quoted a sentence that is not in the evidence (from its own
+    knowledge): Core's check caught it (rule working). Re-judging did not produce a valid refusal.
+  * Core bug: the claim check compared Typhoon's masked quote ("[IP]") with the unmasked note → a false
+    "claim not in the note". Fixed (claims are checked against the masked note) + test.
+  * Hermes ACCEPTED → status "accepted". Gap: a refusal Core still finds void should go to the Admin
+    even when Hermes accepts. Fixed (outcome Admin) + test. Both fixes deploy after this make-up.
+- 10:05 Admin: note-2 moved to the Admin queue (status admin). Admin: "ข้อ 1 ทำเลย" → guard rule (c) coded +
+  tested: IP addresses, numbers (2+ digits, whole) and `commands` in a note must appear in the pages
+  read. Replay on all 36 real notes: 0 new refusals. BUT it would NOT have stopped note-2: Hermes did
+  read "The switch has a default IP address 10.0.0.1" — in a Cisco Catalyst 2960-L Easy Setup guide
+  (web UI setup of another model), and applied it to the 2960S. Typhoon could not see that passage
+  because the saved evidence excerpt (EVIDENCE_CHARS, chosen by word overlap) left it out, so it
+  judged the value as invented. Proposed next fixes (Admin to decide): (a) excerpts first take the
+  passages that contain the note's values; (b) a note must name the model when its page is about
+  another model.
+- 10:30 Admin approved Q1–Q5 (grill-me on note-2). Coded + tested (guard): values must be in the CITED
+  pages; a cited page about another model must be named in the note; evidence excerpts keep the
+  passages with the note's values first; only opened pages (web_extract/browser) count as read or as
+  evidence — search results never. Replay on all 36 real notes: 19 flagged, every one checked by hand
+  as a true case (13 cited pages never opened, 2 values not in the cited pages incl. note-2's 10.0.0.1,
+  5 L3 notes from a 3560/3750 guide written as facts about "the switch"). No false refusals. Learning
+  prompt + policy 1.4.0 tell Hermes the rules. Deploy after this make-up with the rest.
+- 10:44 practical skipped again (no task in the allowed device scope: notes on hostname, management
+  IP and L3 configuration). 10:52 skill writing: 6 skills, all through the guard, named after the
+  model of the cited guide (cisco-3750x-*).
+- 11:05 LOOPHOLE: a memory entry cited "https://cisco.com, https://networklessons.com" (site home
+  pages) and passed: check_sources accepted any URL whose DOMAIN appeared in an opened page. Fixed +
+  test (cited_page_problem): a home page is never a source; the page itself must have been opened
+  (scheme, www and a trailing slash may differ). Deploys with the rest after the make-up.
+- 11:08–11:18 skill writing loop: Hermes resent its skill memory pointers reworded ("hostname command
+  sets system name", no network term) and was refused 4× as "not network knowledge". Fixed + test:
+  when EVERY entry of the call points to a skill this session already saved a pointer for, the guard
+  answers "already saved, do not resend". Deploys with the rest.

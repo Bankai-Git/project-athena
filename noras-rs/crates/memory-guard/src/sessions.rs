@@ -18,6 +18,9 @@ pub const DELEGATE_TOOLSETS: [&str; 1] = ["web"];
 /// of fetched pages. Anything else could read host data and send it to the external AI.
 pub const CHILD_TOOLS: [&str; 2] = ["web_search", "web_extract"];
 pub const CHILD_READ_DIR: &str = "/opt/data/cache/web/";
+/// Where fetched pages are for file tools that run in hermes-sandbox (terminal backend ssh;
+/// found 2026-12-04 20:50: the helper's reads under CHILD_READ_DIR were all "File not found").
+pub const CHILD_READ_DIRS: [&str; 3] = [CHILD_READ_DIR, "~/.hermes/cache/web/", "/home/sandbox/.hermes/cache/web/"];
 /// Message plan of a sub-agent's requests to Typhoon (user rule 2026-11-30: plan to stay within 50,
 /// do not cut at 50). Config makes it hold by construction: one tool per turn
 /// (`delegation.request_overrides.parallel_tool_calls: false`) and `delegation.max_iterations: 15`,

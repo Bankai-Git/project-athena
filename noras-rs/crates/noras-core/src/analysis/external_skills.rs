@@ -74,9 +74,30 @@ pub async fn sync(pool: &Pool, list: &Value) -> sqlx::Result<Vec<String>> {
     Ok(notices)
 }
 
+/// Notices joined into as few Discord messages as fit (2026-12-03: the first sync sent 31).
+pub fn batches(notices: &[String], limit: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in notices {
+        match out.last_mut() {
+            Some(last) if last.chars().count() + n.chars().count() + 2 <= limit => { last.push_str("\n\n"); last.push_str(n); }
+            _ => out.push(n.clone()),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notices_go_out_together() {
+        let n: Vec<String> = (0..31).map(|i| format!("🔌 พบ สกิลภายนอก: skill-{i}")).collect();
+        let b = batches(&n, 1900);
+        assert!(b.len() <= 2, "{}", b.len());
+        assert!(b.iter().all(|m| m.chars().count() <= 1900));
+        assert_eq!(b.join("\n\n").matches("skill-").count(), 31);
+    }
 
     #[test]
     fn find_skills_is_flagged_for_its_install_commands() {

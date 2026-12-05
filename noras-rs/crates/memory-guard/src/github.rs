@@ -31,7 +31,7 @@ pub(crate) fn write_json(path: &Path, v: &Map<String, Value>) {
     }
 }
 
-/// (Some("B"), owner/repo, why) for a trusted GitHub repository, else (None, name, reason).
+/// (Some("A"|"B"), owner/repo, why) for a trusted GitHub repository, else (None, name, reason).
 pub fn github_repo_tier(url: &str) -> (Option<String>, String, String) {
     let path = url::Url::parse(url).map(|u| u.path().to_string()).unwrap_or_default();
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
@@ -54,14 +54,18 @@ pub fn github_repo_tier(url: &str) -> (Option<String>, String, String) {
         let login = field(&owner, "login");
         let stars = repo.get("stargazers_count").and_then(Value::as_i64).unwrap_or(0);
         let min = github_min_stars();
-        Ok(if field(&owner, "type") != "Organization" {
+        let is_org = field(&owner, "type") == "Organization";
+        let cisco = CISCO_GITHUB_ORGS.contains(&login.to_lowercase().as_str());
+        Ok(if !is_org {
             (None, "owner is a personal account, not a verified organization".into())
-        } else if stars < min {
+        } else if stars < min && !cisco {
             (None, format!("only {stars} stars (needs {min})"))
-        } else if !github_get(&format!("orgs/{login}"))?.get("is_verified").and_then(Value::as_bool).unwrap_or(false) {
-            (None, format!("organization {login} is not Verified on GitHub"))
         } else {
-            (Some("B".into()), format!("{stars} stars, verified organization {login}"))
+            let verified = github_get(&format!("orgs/{login}"))?.get("is_verified").and_then(Value::as_bool).unwrap_or(false);
+            match github_tier_rule(&login, is_org, stars, verified, min) {
+                Some(t) => (Some(t.into()), format!("{stars} stars, verified organization {login}")),
+                None => (None, format!("organization {login} is not Verified on GitHub")),
+            }
         })
     })();
     let (tier, why) = match checked {

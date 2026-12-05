@@ -32,3 +32,9 @@ Remember/คู่มือระบบป้องกัน.pdf
 work/kernel-log-*.txt
 # upstream checkout (nested git repo; was committed as an empty gitlink without .gitmodules)
 noras-database/netbox-docker/
+
+# --- 2026-12-05: DB service files and tokens hold passwords (backups in work/ too) ---
+pg_service.conf*
+*pg_service.conf*
+*.token
+guard-core.env

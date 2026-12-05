@@ -27,7 +27,7 @@ pub fn makeup_hours() -> i64 {
     crate::config::env_i64("HERMES_MAKEUP_HOURS", 2)
 }
 
-fn tz_of(name: &str) -> Tz {
+pub fn tz_of(name: &str) -> Tz {
     name.parse().unwrap_or(chrono_tz::Asia::Bangkok)
 }
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=NORAS: bring services back after the account/hostname rename
+After=network-online.target user.slice
+Wants=network-online.target
+ConditionPathExists=/var/lib/noras-rename/pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/noras-rename/noras-rename-post.sh
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=multi-user.target

@@ -12,9 +12,23 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: ["noras-core migrate && exec noras-core serve"]
     restart: unless-stopped
+    # 2026-12-04: start Core only after PostgreSQL passes its healthcheck. On 2026-12-03 after the
+    # reboot, Core started before postgres, failed "Name does not resolve" 29 times and made the
+    # whole `compose up` fail. postgres comes from noras-database/compose.yaml (same project via
+    # server-ubuntu-2 include). Source: https://docs.docker.com/reference/compose-file/workload-spec/#depends_on
+    depends_on:
+      postgres:
+        condition: service_healthy
     env_file:
       # ZABBIX_WEBHOOK_TOKEN and ZABBIX_TIMEZONE; copy from .env.example.
       - path: ./.env
+        required: false
+      # 2026-12-04: GEMINI_API_KEY for the auditor AI (the user creates it; Core runs without it)
+      - path: ${HOME}/.config/noras-secrets/gemini.env
+        required: false
+      # 2026-12-05: GUARD_CORE_TOKEN, the guard's key to /internal/guard/topic-check (Gemini topic check);
+      # the same value is in ~/.hermes/noras/guard-core.token for the guard (Core runs without it: no check)
+      - path: ${HOME}/.config/noras-secrets/guard-core.env
         required: false
     environment:
       DATABASE_URL: postgresql+psycopg://${NORAS_DB_USER:?set database env}:${NORAS_DB_PASSWORD:?set database env}@postgres:5432/noras

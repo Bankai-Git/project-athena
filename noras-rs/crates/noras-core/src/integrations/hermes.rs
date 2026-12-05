@@ -203,6 +203,164 @@ pub fn purpose_of(prompt: &str) -> String {
     head(prompt.lines().next().unwrap_or(""), 120)
 }
 
+// ------------------------------------------------------------------ run watch (2026-12-04)
+// User decisions 2026-12-04 (grill-me Q5/Q8): while Hermes learns, Core reads what the run does
+// (Hermes v0.23.1 `GET /v1/runs/{id}/events`, SSE: tool.started / tool.completed with a redacted
+// preview) and passes Typhoon's hints into the SAME run with `POST /v1/runs/{id}/steer`
+// (gateway/platforms/api_server_runs.py `_handle_steer_run`; agent/interrupt_control.py `steer`:
+// the text is delivered as a user row after the current tool batch, without interrupting the run).
+
+/// What the watcher sees at each tick: the new events since the last tick.
+pub struct WatchTick {
+    pub run_id: String,
+    pub session_id: String,
+    pub events: Vec<Value>,
+    pub elapsed: Duration,
+    pub left: Duration,
+}
+
+pub type WatchFuture = std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>;
+/// Called every `every` seconds while a run is going; Some(text) is steered into the run.
+pub type WatchFn = std::sync::Arc<dyn Fn(WatchTick) -> WatchFuture + Send + Sync>;
+
+/// A steer text that Hermes refused (run not running yet / between turns) is tried again this
+/// many polls before it is dropped.
+pub const STEER_TRIES: u32 = 40;
+
+/// The `data:` JSON objects of an SSE body (comments, ids and keep-alives skipped).
+pub fn sse_events(body: &str) -> Vec<Value> {
+    body.split("\n\n").flat_map(|frame| frame.lines().filter_map(|l| l.strip_prefix("data:")).map(str::trim).collect::<Vec<_>>())
+        .filter_map(|d| serde_json::from_str::<Value>(d).ok()).filter(Value::is_object).collect()
+}
+
+/// SSE frames that arrive in pieces: complete frames out, the unfinished tail kept as bytes (a
+/// Thai letter split across chunks must not turn into U+FFFD). `true` once Hermes says the run's
+/// stream is closed.
+#[derive(Default)]
+pub struct SseBuffer {
+    pending: Vec<u8>,
+}
+
+impl SseBuffer {
+    pub fn push(&mut self, chunk: &[u8]) -> (Vec<Value>, bool) {
+        self.pending.extend(chunk.iter().filter(|&&c| c != b'\r'));
+        let Some(cut) = self.pending.windows(2).rposition(|w| w == b"\n\n") else { return (vec![], false) };
+        let done: Vec<u8> = self.pending.drain(..cut + 2).collect();
+        let text = String::from_utf8_lossy(&done);
+        (sse_events(&text), text.lines().any(|l| l.trim_end() == ": stream closed"))
+    }
+}
+
+/// What the watcher needs: tool calls and the marker of a gap (not the token-by-token message.delta).
+pub fn kept(e: &Value) -> bool {
+    let kind = pyjson::text_or_empty(e, "event");
+    kind.starts_with("tool.") || kind.starts_with("subagent.") || kind == "replay.truncated" || kind == FEED_LOST
+}
+
+/// A marker event put in front of the watcher when Core lost the run's events.
+pub const FEED_LOST: &str = "feed.lost";
+
+/// Run events held for the watcher. A long-lived subscription keeps Hermes from dropping the run's
+/// event buffer, which it does 300 s after the run starts when nobody is subscribed (Hermes v0.23
+/// `_RUN_STREAM_TTL`, `_sweep_orphaned_runs_once`; found 2026-12-04: Core polled 3 s a minute, every
+/// read after minute 5 was 404 and Typhoon's checkpoints saw no searches or pages). After a drop
+/// it re-subscribes from the last event seen; "stream closed" ends it; a 404 while the run goes on
+/// is told to the watcher (feed.lost) and ends it.
+pub struct EventFeed {
+    events: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+    gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+/// No byte for this long (Hermes sends a keep-alive every 10 s) = a dead connection.
+const FEED_IDLE_SECS: u64 = 45;
+/// Failed connections in a row before the watcher is told it sees nothing.
+const FEED_FAILURES_TOLD: u32 = 5;
+
+impl EventFeed {
+    pub fn start(client: &HermesClient, run_id: &str) -> Self {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (ev, g) = (events.clone(), gone.clone());
+        let url = format!("{}/v1/runs/{run_id}/events", client.base);
+        let token = client.token.clone();
+        let run = run_id.to_string();
+        let push = move |got: Vec<Value>| {
+            let got: Vec<Value> = got.into_iter().filter(kept).collect();
+            if !got.is_empty() {
+                let mut all = ev.lock().unwrap_or_else(|p| p.into_inner());
+                all.extend(got);
+                let skip = all.len().saturating_sub(2000);
+                all.drain(..skip);
+            }
+        };
+        let task = tokio::spawn(async move {
+            let mut last_seq: i64 = -1;
+            let mut failures = 0u32;
+            loop {
+                let req = http::client().get(format!("{url}?last_seq={last_seq}"))
+                    .header("Accept", "text/event-stream").header("Authorization", format!("Bearer {token}"));
+                let mut fresh = false;
+                match tokio::time::timeout(Duration::from_secs(FEED_IDLE_SECS), req.send()).await {
+                    Ok(Ok(resp)) if resp.status().as_u16() == 404 => {
+                        tracing::warn!("run {run}: Hermes has no event buffer any more (404); the watcher is told");
+                        push(vec![json!({"event": FEED_LOST})]);
+                        g.store(true, std::sync::atomic::Ordering::SeqCst);
+                        return;
+                    }
+                    Ok(Ok(mut resp)) if resp.status().is_success() => {
+                        let mut buf = SseBuffer::default();
+                        while let Ok(Ok(Some(chunk))) = tokio::time::timeout(Duration::from_secs(FEED_IDLE_SECS), resp.chunk()).await {
+                            let (got, closed) = buf.push(&chunk);
+                            if let Some(seq) = got.iter().filter_map(|e| e.get("seq").and_then(Value::as_i64)).max() {
+                                if seq > last_seq {
+                                    last_seq = seq;
+                                    fresh = true;
+                                }
+                            }
+                            push(got);
+                            if closed {
+                                g.store(true, std::sync::atomic::Ordering::SeqCst);
+                                return;
+                            }
+                        }
+                    }
+                    Ok(Ok(resp)) => tracing::warn!("run {run}: event stream HTTP {}", resp.status().as_u16()),
+                    Ok(Err(e)) => tracing::warn!("run {run}: event stream failed: {}", http::kind(&e)),
+                    Err(_) => tracing::warn!("run {run}: event stream did not answer"),
+                }
+                // a connection that brought something new is re-opened at once (a gap with no
+                // subscriber lets Hermes sweep the buffer); one that brought nothing backs off
+                failures = if fresh { 0 } else { failures + 1 };
+                if failures == FEED_FAILURES_TOLD {
+                    // second review 21:10: 401/5xx/no answer must not leave the watcher blind in silence
+                    push(vec![json!({"event": FEED_LOST})]);
+                }
+                // the first retry is at once: no subscriber means Hermes may sweep the buffer
+                if failures > 1 {
+                    tokio::time::sleep(Duration::from_millis(1000u64.saturating_mul((failures - 1).min(10) as u64))).await;
+                }
+            }
+        });
+        EventFeed { events, gone, task }
+    }
+
+    /// The events since the last drain.
+    pub fn drain(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.events.lock().unwrap_or_else(|p| p.into_inner()))
+    }
+
+    pub fn gone(&self) -> bool {
+        self.gone.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl Drop for EventFeed {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 #[derive(Clone)]
 pub struct HermesClient {
     base: String,
@@ -210,12 +368,29 @@ pub struct HermesClient {
     connect: f64,
     timeout: f64, // the whole run, not one socket read
     poll: f64,
+    watch: Option<(f64, WatchFn)>,
 }
 
 impl HermesClient {
     pub fn new(base_url: &str, token: &str, connect_timeout: f64, read_timeout: f64) -> Self {
         Self { base: base_url.trim_end_matches('/').to_string(), token: token.to_string(), connect: connect_timeout,
-               timeout: connect_timeout.max(read_timeout), poll: 3.0 }
+               timeout: connect_timeout.max(read_timeout), poll: 3.0, watch: None }
+    }
+
+    /// Call `f` every `every` seconds while a run goes on (learning topics only).
+    pub fn with_watch(mut self, every: f64, f: WatchFn) -> Self {
+        self.watch = Some((every.max(10.0), f));
+        self
+    }
+
+    /// Pass guidance into a running run. Err(code) when Hermes does not take it now.
+    pub async fn steer(&self, run_id: &str, text: &str) -> Result<(), u16> {
+        match self.call(true, &format!("/v1/runs/{run_id}/steer"), Some(json!({"input": text}))).await {
+            Ok(v) if v.get("accepted") == Some(&Value::Bool(true)) => Ok(()),
+            Ok(_) => Err(409),
+            Err(CallError::Status(c)) => Err(c),
+            Err(_) => Err(0),
+        }
     }
 
     /// HERMES_BASE_URL / HERMES_API_TOKEN with a given deadline.
@@ -284,6 +459,13 @@ impl HermesClient {
         }
         let mut data = json!({});
         let mut unknown_since: Option<Instant> = None;
+        // run watch (2026-12-04): ticks, the pending watcher call, and a steer waiting to be taken
+        let begun = Instant::now();
+        let mut last_tick = Instant::now();
+        let mut feed = self.watch.as_ref().map(|_| EventFeed::start(self, &run_id));
+        let mut carry: Vec<Value> = Vec::new();
+        let mut pending: Option<tokio::task::JoinHandle<Option<String>>> = None;
+        let mut to_steer: Option<(String, u32)> = None;
         loop {
             match self.call(false, &format!("/v1/runs/{run_id}"), None).await {
                 Ok(v) => data = v,
@@ -292,12 +474,21 @@ impl HermesClient {
             }
             let status = data.get("status").and_then(Value::as_str).unwrap_or("");
             if status == "completed" {
+                drop(feed.take());
+                if let Some(h) = pending.take() {
+                    h.abort(); // its hint would go to a finished run
+                }
                 break;
             }
             if kind != PauseKind::Never && ALERT_GATE.held() {
                 let purpose = purpose_of(prompt);
                 let session = pyjson::text_or_empty(&data, "session_id");
                 self.stop(&run_id).await;
+                carry.extend(feed.take().map(|f| f.drain()).unwrap_or_default());
+                if let Some(h) = pending.take() {
+                    h.abort(); // its hint was for the stopped run
+                }
+                to_steer = None;
                 let paused_at = chrono::Utc::now();
                 let notifier = crate::integrations::discord::DiscordNotifier::from_env();
                 let _ = notifier.send(&format!("⏸️ พักการเรียน ({}) เพื่อวิเคราะห์ Alert ก่อน", head(&purpose, 80)), None).await;
@@ -324,6 +515,9 @@ impl HermesClient {
                 run_id = next.clone();
                 *run = next;
                 unknown_since = None;
+                // a new run has its own event buffer and numbers; what the old one held is kept
+                carry.extend(feed.as_ref().map(EventFeed::drain).unwrap_or_default());
+                feed = self.watch.as_ref().map(|_| EventFeed::start(self, &run_id));
                 continue;
             }
             // 2026-12-01: a run created just before Hermes restarted is reported as "unknown" by the
@@ -345,6 +539,28 @@ impl HermesClient {
                 return Err(HermesError::Failed(format!("Hermes run {status}: {reason}")));
             }
             let left = deadline.saturating_duration_since(Instant::now());
+            if let Some((every, f)) = &self.watch {
+                if pending.as_ref().map(|h| h.is_finished()).unwrap_or(false) {
+                    if let Some(Ok(Some(text))) = match pending.take() { Some(h) => Some(h.await), None => None } {
+                        to_steer = Some((text, 0));
+                    }
+                }
+                if let Some((text, tries)) = to_steer.take() {
+                    match self.steer(&run_id, &text).await {
+                        Ok(()) => tracing::info!("Steered Hermes run {run_id} ({} chars)", text.len()),
+                        Err(code) if tries + 1 < STEER_TRIES => { let _ = code; to_steer = Some((text, tries + 1)); }
+                        Err(code) => tracing::warn!("Hermes run {run_id} did not take the steer (HTTP {code}); dropped"),
+                    }
+                }
+                if pending.is_none() && last_tick.elapsed() >= Duration::from_secs_f64(*every) && status == "running" {
+                    last_tick = Instant::now();
+                    let mut events = std::mem::take(&mut carry);
+                    events.extend(feed.as_ref().map(EventFeed::drain).unwrap_or_default());
+                    let tick = WatchTick { run_id: run_id.clone(), session_id: pyjson::text_or_empty(&data, "session_id"), events,
+                                           elapsed: begun.elapsed(), left };
+                    pending = Some(tokio::spawn(f(tick)));
+                }
+            }
             if left.is_zero() {
                 self.stop(&run_id).await;
                 return Err(HermesError::Timeout(format!(
@@ -378,6 +594,14 @@ mod run_tests {
         assert!(super::run_failed("interrupted") && super::run_failed("cancelled") && !super::run_failed("stopping") && !super::run_failed("completed"));
     }
     #[test]
+    fn sse_bodies_give_their_data_objects() {
+        let body = ": open\n\nid: 3\ndata: {\"event\": \"tool.started\", \"tool\": \"web_search\", \"seq\": 3}\n\n: keepalive\n\ndata: not json\n\nid: 4\ndata: {\"event\": \"tool.completed\", \"seq\": 4}\n\n";
+        let ev = super::sse_events(body);
+        assert_eq!(ev.len(), 2);
+        assert_eq!(ev[0]["tool"], "web_search");
+        assert_eq!(ev[1]["seq"], 4);
+    }
+    #[test]
     fn purpose_is_the_first_line() {
         assert_eq!(super::purpose_of("N.O.R.A.S. learning request abc (N.O.R.A.S. system)\nLoad"), "N.O.R.A.S. learning request abc (N.O.R.A.S. system)");
     }
@@ -391,5 +615,116 @@ mod tests {
         let p = build_prompt("a1", &json!({"name": "CPU", "host": {"technical_name": "sw"}}));
         assert!(p.starts_with("N.O.R.A.S. alert analysis request a1\n"));
         assert!(p.contains("<<<ALERT JSON\n{\n \"host\": {\n  \"technical_name\": \"sw\"\n },\n \"name\": \"CPU\"\n}\nALERT JSON>>>"));
+    }
+}
+
+#[cfg(test)]
+mod feed_tests {
+    //! 2026-12-04 VLAN make-up: Hermes drops a run's event buffer 300 s after the run starts unless a
+    //! client is subscribed (`_RUN_STREAM_TTL`, api_server_runs.py `_sweep_orphaned_runs_once`). Core
+    //! polled 3 s a minute, so after minute 5 every read was 404 and Typhoon watched blind.
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn frames_split_across_chunks_are_joined() {
+        let mut b = SseBuffer::default();
+        assert!(b.push(b": open\n\nid: 1\ndata: {\"event\": \"tool.sta").0.is_empty());
+        let (ev, closed) = b.push(b"rted\", \"tool\": \"web_search\", \"seq\": 1}\n\n: keepalive\n\nda");
+        assert_eq!(ev.len(), 1);
+        assert!(!closed);
+        assert_eq!(ev[0]["tool"], "web_search");
+        let ev = b.push(b"ta: {\"event\": \"tool.completed\", \"seq\": 2}\n\n").0;
+        assert_eq!(ev[0]["seq"], 2);
+        assert!(b.push(b"\r\n").0.is_empty());
+        assert!(!b.push(b"data: {\"event\": \"tool.completed\", \"preview\": \"Error: stream closed\"}\n\n").1, "page text is not the end");
+        assert!(b.push(b": stream closed\n\n").1, "the run's stream is over");
+    }
+
+    #[tokio::test]
+    async fn a_feed_that_keeps_failing_tells_the_watcher() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let (mut s, _) = listener.accept().await.unwrap();
+                let mut buf = vec![0u8; 2048];
+                let _ = s.read(&mut buf).await;
+                let _ = s.write_all(b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
+            }
+        });
+        let c = HermesClient::new(&format!("http://{addr}"), "t", 5.0, 60.0);
+        let feed = EventFeed::start(&c, "run_y");
+        tokio::time::sleep(Duration::from_millis(7500)).await;
+        let got = feed.drain();
+        assert_eq!(got.len(), 1, "told once: {got:?}");
+        assert_eq!(got[0]["event"], FEED_LOST);
+    }
+
+    // review 2026-12-04 21:00
+    #[test]
+    fn thai_split_inside_a_character_survives() {
+        let frame = "data: {\"event\": \"tool.completed\", \"preview\": \"โหมด VTP\", \"seq\": 5}\n\n".as_bytes();
+        let cut = frame.iter().position(|&c| c == 0xe0).unwrap() + 1; // inside the first Thai letter
+        let mut b = SseBuffer::default();
+        assert!(b.push(&frame[..cut]).0.is_empty());
+        assert_eq!(b.push(&frame[cut..]).0[0]["preview"], "โหมด VTP");
+    }
+
+    #[test]
+    fn only_tool_events_and_gaps_are_kept() {
+        assert!(kept(&json!({"event": "tool.started"})) && kept(&json!({"event": "tool.completed"})));
+        assert!(kept(&json!({"event": "replay.truncated"})));
+        assert!(kept(&json!({"event": "subagent.complete"})));
+        assert!(!kept(&json!({"event": "message.delta", "delta": "x"})) && !kept(&json!({"event": "reasoning.available"})));
+    }
+
+    /// A fake Hermes: the first connection sends seq 0 and 1 slowly, then closes; the next ones must
+    /// ask for last_seq=1 and get seq 2, then 404 (the run is gone).
+    #[tokio::test]
+    async fn the_feed_stays_subscribed_and_resumes_after_a_drop() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let asked = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
+        let asked2 = asked.clone();
+        tokio::spawn(async move {
+            let mut n = 0;
+            loop {
+                let (mut s, _) = listener.accept().await.unwrap();
+                let mut buf = vec![0u8; 4096];
+                let k = s.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..k]).lines().next().unwrap_or("").to_string();
+                asked2.lock().await.push(req);
+                n += 1;
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+                match n {
+                    1 => {
+                        s.write_all(head.as_bytes()).await.unwrap();
+                        s.write_all(b": open\n\ndata: {\"event\": \"tool.started\", \"tool\": \"skill_view\", \"seq\": 0}\n\n").await.unwrap();
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                        s.write_all(b"data: {\"event\": \"tool.started\", \"tool\": \"web_search\", \"preview\": \"vtp\", \"seq\": 1}\n\n").await.unwrap();
+                    }
+                    2 => {
+                        s.write_all(head.as_bytes()).await.unwrap();
+                        s.write_all(b"data: {\"event\": \"tool.started\", \"tool\": \"web_extract\", \"seq\": 2}\n\n").await.unwrap();
+                    }
+                    _ => {
+                        s.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await.unwrap();
+                    }
+                }
+            }
+        });
+        let c = HermesClient::new(&format!("http://{addr}"), "t", 5.0, 60.0);
+        let feed = EventFeed::start(&c, "run_x");
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(feed.drain().len(), 1, "the first event arrives while the stream is open");
+        tokio::time::sleep(Duration::from_millis(3500)).await;
+        let rest = feed.drain();
+        let kinds: Vec<String> = rest.iter().map(|e| format!("{}{}", pyjson::text_or_empty(e, "event"), pyjson::text_or_empty(e, "tool"))).collect();
+        assert_eq!(kinds, ["tool.startedweb_search", "tool.startedweb_extract", "feed.lost"], "the watcher is told the stream is lost");
+        let asked = asked.lock().await.clone();
+        assert!(asked[0].contains("last_seq=-1"), "{asked:?}");
+        assert!(asked[1].contains("last_seq=1"), "resumes after the last seen event: {asked:?}");
+        assert!(feed.gone(), "404: the run's buffer is gone, the feed stops");
     }
 }

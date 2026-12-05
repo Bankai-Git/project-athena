@@ -95,6 +95,13 @@ fn a_revised_note_may_only_remove_text() {
     assert!(!revision_ok(NOTE, ""), "deleting everything is not a revision");
 }
 
+#[test]
+fn a_revised_note_keeps_its_src_line() {
+    // 2026-12-04 make-up: note-1 was revised to its fact alone; the appeal then judged a note without sources
+    assert!(!revision_ok(NOTE, "[note] PortFast puts an access port into forwarding at once."));
+    assert!(!revision_ok(NOTE, "PortFast puts an access port into forwarding at once.\nsrc: https://www.cisco.com/a | conf: กลาง | 2026-12-02"), "the src line may not lose a source");
+}
+
 // ---- Q5–Q7: rounds, outcome, Admin ----
 #[test]
 fn passing_on_an_appeal_records_the_round() {
@@ -139,8 +146,8 @@ fn rounds_left_when_time_ran_out_are_pending() {
 #[test]
 fn contradicting_rounds_are_a_weakness() {
     // the note did not change, yet "practical" flipped between two rejections
-    let r1 = Round { criteria: Some((true, true, false)), ..Round::appealed_and_rejected(1, "a", vec![]) };
-    let r2 = Round { criteria: Some((false, true, false)), ..Round::appealed_and_rejected(2, "b", vec![]) };
+    let r1 = Round { criteria: Some((true, true, false, true)), ..Round::appealed_and_rejected(1, "a", vec![]) };
+    let r2 = Round { criteria: Some((false, true, false, true)), ..Round::appealed_and_rejected(2, "b", vec![]) };
     let mut rec = AppealRecord::new("note-2", NOTE);
     rec.push(Round::rejected(0, vec![], vec![]));
     rec.push(r1);
@@ -186,9 +193,19 @@ fn each_note_is_judged_on_the_evidence_saved_with_it() {
 #[test]
 fn a_saved_record_continues_where_it_stopped() {
     let mut rec = AppealRecord::new("note-2", NOTE);
-    rec.push(Round { criteria: Some((true, true, false)), ..Round::rejected(0, vec![rejection("It also fixes all STP loops on trunks", "https://www.cisco.com/a", "only on ports")], vec![]) });
+    rec.push(Round { criteria: Some((true, true, false, true)), ..Round::rejected(0, vec![rejection("It also fixes all STP loops on trunks", "https://www.cisco.com/a", "only on ports")], vec![]) });
     rec.push(Round { note_changed: true, ..Round::appealed_and_rejected(1, "arg", vec![]) });
     let back = AppealRecord::from_json(&rec.to_json()).unwrap();
     assert_eq!(back, rec);
     assert_eq!(back.outcome(), Outcome::Pending { next: 2 });
+}
+
+// 2026-12-03 make-up, note-2: Hermes accepted a refusal whose quote was not in the evidence; a
+// refusal Core still finds void goes to the Admin even when Hermes accepts it
+#[test]
+fn accepting_a_void_refusal_still_goes_to_the_admin() {
+    let mut rec = AppealRecord::new("note-2", NOTE);
+    rec.push(Round::rejected(0, vec![], vec!["quote not found in the evidence".into()]));
+    rec.push(Round::accepted(1));
+    assert_eq!(rec.outcome(), Outcome::Admin);
 }

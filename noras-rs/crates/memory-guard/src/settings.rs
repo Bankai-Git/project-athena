@@ -37,8 +37,8 @@ pub(crate) const STOP: [&str; 21] = [
 pub(crate) const STOP_EXTRA: [&str; 1] = ["via"];
 pub const MAX_AGE_DAYS: i64 = 90;
 
-pub const TIER_A_DOMAINS: [&str; 16] = [
-    "cisco.com", "juniper.net", "arista.com", "arubanetworks.com", "hpe.com", "fortinet.com",
+pub const TIER_A_DOMAINS: [&str; 17] = [
+    "cisco.com", "developer.cisco.com", "juniper.net", "arista.com", "arubanetworks.com", "hpe.com", "fortinet.com",
     "paloaltonetworks.com", "mikrotik.com", "ui.com", "zabbix.com", "netbox.dev", "netboxlabs.com",
     "ietf.org", "rfc-editor.org", "ieee.org", "iana.org",
 ];
@@ -71,7 +71,9 @@ pub static NORAS_TERMS: Lazy<Regex> = Lazy::new(|| {
         r"memory-guard|hermes-tools|learning|exam|trigger|alert|problem|severity|backup|migration|schema)\b"
     ))
 });
-pub static URL: Lazy<Regex> = Lazy::new(|| re(r#"https?://[^\s,;)\]>"']+"#));
+// 2026-12-05 VLAN make-up F6: a URL never ends with . : ! ? (the end of a sentence; "swvlan.html." was refused
+// as "not read in this session")
+pub static URL: Lazy<Regex> = Lazy::new(|| re(r#"https?://[^\s,;)\]>"']*[^\s,;)\]>"'.:!?]"#));
 pub static AI_SOURCE: Lazy<Regex> =
     Lazy::new(|| re(r"(?i)\b(typhoon|hermes|gpt|llm|chatgpt|claude|gemini|ai analysis|ผลวิเคราะห์)\b"));
 pub static NETWORK_TERMS: Lazy<Regex> = Lazy::new(|| {

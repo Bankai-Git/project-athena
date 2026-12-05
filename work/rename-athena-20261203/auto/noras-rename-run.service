@@ -1,0 +1,8 @@
+[Unit]
+Description=NORAS: wait for Hermes learning to finish, then rename account/hostname and reboot
+After=docker-desktop.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/noras-rename/noras-rename-run.sh
+TimeoutStartSec=infinity

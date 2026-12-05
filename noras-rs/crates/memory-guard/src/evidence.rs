@@ -64,14 +64,21 @@ pub fn pick_passages(title: &str, text: &str, limit: usize, focus: &str) -> Stri
         }
     }
     let n = chunks.len() as f64;
-    let score: Vec<f64> = toks.iter().map(|t| t.iter().map(|w| (1.0 + n / df[w.as_str()] as f64).ln()).sum()).collect();
+    // 2026-12-03 (user decision Q3): passages that hold the note's IPs/numbers/commands go first,
+    // so the examiner sees where a value came from
+    let values = note_values(focus);
+    let score: Vec<f64> = toks.iter().zip(&chunks).map(|(t, c)| {
+        let low = c.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+        let held = values.iter().filter(|v| has_value(&low, v)).count() as f64;
+        held * 1000.0 + t.iter().map(|w| (1.0 + n / df[w.as_str()] as f64).ln()).sum::<f64>()
+    }).collect();
     let mut order: Vec<usize> = (0..chunks.len()).collect();
     order.sort_by(|a, b| score[*b].partial_cmp(&score[*a]).unwrap_or(std::cmp::Ordering::Equal));
     let mut keep = BTreeSet::new();
     let mut used = clen(title) + 1;
     for i in order {
         let len = clen(&chunks[i]);
-        if toks[i].len() < 2 || used + len + 5 > limit {
+        if (toks[i].len() < 2 && score[i] < 1000.0) || used + len + 5 > limit {
             continue;
         }
         keep.insert(i);
@@ -90,7 +97,7 @@ pub fn pick_passages(title: &str, text: &str, limit: usize, focus: &str) -> Stri
 pub fn evidence_for(url: &str, limit: usize, focus: &str) -> R<String> {
     let con = state()?;
     let mut st = con.prepare(
-        "SELECT content FROM messages WHERE role = 'tool' AND (tool_name LIKE 'web_%' \
+        "SELECT content FROM messages WHERE role = 'tool' AND (tool_name LIKE 'web_extract%' \
          OR tool_name LIKE 'browser_%') AND content LIKE ? ORDER BY id DESC LIMIT 20",
     )?;
     let pattern = format!("%{}%", url.trim_end_matches('/'));
@@ -127,4 +134,44 @@ pub fn inside_root(path: &Path, root: &Path) -> bool {
         (Ok(p), Ok(r)) => p.starts_with(r),
         _ => false,
     }
+}
+
+/// 2026-12-03 (user decision Q4): a page counts as read only from a tool that opened it
+/// (web_extract, browser_*); a search result listing it does not.
+pub fn is_page_read_result(tool_name: &str, _content: &str) -> bool {
+    tool_name.starts_with("web_extract") || tool_name.starts_with("browser_")
+}
+
+/// The text and (title, url) of the web pages a note cites, as opened in this session (family);
+/// for noras: sources, what the session read locally. Used for the value and model checks.
+pub fn cited_pages(content: &str, session_id: &str) -> R<(String, Vec<(String, String)>)> {
+    let mut text = Vec::new();
+    let mut pages = Vec::new();
+    let con = state()?;
+    let ids = with_family(&con, session_id)?;
+    let marks = vec!["?"; ids.len()].join(",");
+    for m in URL.find_iter(content) {
+        let url = m.as_str().trim_end_matches(['.', ',', ')']);
+        let sql = format!("SELECT tool_name, coalesce(content,'') FROM messages WHERE session_id IN ({marks}) AND role = 'tool' \
+                           AND (tool_name LIKE 'web_extract%' OR tool_name LIKE 'browser_%') AND content LIKE ?");
+        let mut st = con.prepare(&sql)?;
+        let mut params: Vec<String> = ids.clone();
+        params.push(format!("%{}%", url.trim_end_matches('/')));
+        let rows: Vec<(String, String)> = st.query_map(rusqlite::params_from_iter(params.iter()), |r| Ok((sql_text(r, 0)?, sql_text(r, 1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (tool, c) in rows.iter().filter(|(t, c)| is_page_read_result(t, c)) {
+            match page_of(c, url) {
+                Some((title, body)) => { pages.push((title.clone(), url.to_string())); text.push(format!("{title}\n{body}")); }
+                None if tool.starts_with("browser_") => text.push(c.clone()),
+                None => {}
+            }
+        }
+        if !pages.iter().any(|(_, u)| u == url) {
+            pages.push((String::new(), url.to_string()));
+        }
+    }
+    if content.contains("noras:") {
+        text.push(session_read_text(session_id)?);
+    }
+    Ok((text.join("\n"), pages))
 }

@@ -3,7 +3,7 @@
 //! (`alembic upgrade prev:rev --sql`, 2026-11-29), run in its own transaction.
 use anyhow::Context;
 
-pub const REVISIONS: [(&str, &str); 20] = [
+pub const REVISIONS: [(&str, &str); 26] = [
     ("0001_initial_schema", include_str!("../migrations/0001_initial_schema.sql")),
     ("0002_incident_management", include_str!("../migrations/0002_incident_management.sql")),
     ("0003_alert_analyses", include_str!("../migrations/0003_alert_analyses.sql")),
@@ -24,6 +24,12 @@ pub const REVISIONS: [(&str, &str); 20] = [
     ("0018_cert_appeals", include_str!("../migrations/0018_cert_appeals.sql")),
     ("0019_learning_pauses", include_str!("../migrations/0019_learning_pauses.sql")),
     ("0020_external_skills", include_str!("../migrations/0020_external_skills.sql")),
+    ("0021_topic_supervision", include_str!("../migrations/0021_topic_supervision.sql")),
+    ("0022_auditor", include_str!("../migrations/0022_auditor.sql")),
+    ("0023_auditor_models", include_str!("../migrations/0023_auditor_models.sql")),
+    ("0024_session_phases", include_str!("../migrations/0024_session_phases.sql")),
+    ("0025_guard_topic_checks", include_str!("../migrations/0025_guard_topic_checks.sql")),
+    ("0026_auditor_caps", include_str!("../migrations/0026_auditor_caps.sql")),
 ];
 
 /// The revision body without Alembic's own BEGIN/COMMIT (the runner owns the transaction).
@@ -69,16 +75,22 @@ mod tests {
     use super::*;
     #[test]
     fn chain() {
-        assert_eq!(pending(Some("0013_practical_exams")).unwrap().len(), 7);
-        assert_eq!(pending(Some("0014_proposals_traces")).unwrap().len(), 6);
-        assert_eq!(pending(Some("0015_devices")).unwrap().len(), 5);
-        assert_eq!(pending(Some("0016_learning_notes")).unwrap().len(), 4);
-        assert_eq!(pending(Some("0017_hermes_runs")).unwrap().len(), 3);
-        assert_eq!(pending(Some("0018_cert_appeals")).unwrap().len(), 2);
-        assert_eq!(pending(Some("0019_learning_pauses")).unwrap().len(), 1);
-        assert_eq!(pending(Some("0020_external_skills")).unwrap().len(), 0);
+        assert_eq!(pending(Some("0013_practical_exams")).unwrap().len(), 13);
+        assert_eq!(pending(Some("0014_proposals_traces")).unwrap().len(), 12);
+        assert_eq!(pending(Some("0015_devices")).unwrap().len(), 11);
+        assert_eq!(pending(Some("0016_learning_notes")).unwrap().len(), 10);
+        assert_eq!(pending(Some("0017_hermes_runs")).unwrap().len(), 9);
+        assert_eq!(pending(Some("0018_cert_appeals")).unwrap().len(), 8);
+        assert_eq!(pending(Some("0019_learning_pauses")).unwrap().len(), 7);
+        assert_eq!(pending(Some("0020_external_skills")).unwrap().len(), 6);
+        assert_eq!(pending(Some("0021_topic_supervision")).unwrap().len(), 5);
+        assert_eq!(pending(Some("0022_auditor")).unwrap().len(), 4);
+        assert_eq!(pending(Some("0023_auditor_models")).unwrap().len(), 3);
+        assert_eq!(pending(Some("0024_session_phases")).unwrap().len(), 2);
+        assert_eq!(pending(Some("0025_guard_topic_checks")).unwrap().len(), 1);
+        assert_eq!(pending(Some("0026_auditor_caps")).unwrap().len(), 0);
         assert_eq!(pending(Some("0011_learning_internet")).unwrap()[0].0, "0012_learning_schema");
-        assert_eq!(pending(None).unwrap().len(), 20);
+        assert_eq!(pending(None).unwrap().len(), 26);
         assert!(pending(Some("9999_x")).is_err());
         for (rev, sql) in REVISIONS {
             let b = body(sql);

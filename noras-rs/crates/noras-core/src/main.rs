@@ -42,6 +42,7 @@ async fn main() {
         "discord-bot" => discord_bot().await,
         "diag" => diag().await,
         "analyze-dry" => analyze_dry().await,
+        "supervise-dry" => supervise_dry().await,
         "migrate" => match migrate::run().await {
             Ok(()) => 0,
             Err(e) => {
@@ -105,6 +106,71 @@ async fn analyze_dry() -> i32 {
             0
         }
         Err(e) => { eprintln!("analysis failed: {e}"); 1 }
+    }
+}
+
+/// Live checks of Typhoon's supervision (2026-12-04) without touching the queue:
+///   supervise-dry vet <topic_key>      verify/split a topic (nothing saved)
+///   supervise-dry reading <topic_key>  the reading list Core would add (pages checked)
+///   supervise-dry steer                a short harmless Hermes run, watched and steered once
+async fn supervise_dry() -> i32 {
+    use analysis::supervisor as sup;
+    let what = std::env::args().nth(2).unwrap_or_default();
+    let Some(url) = db::database_url() else { return 1 };
+    let Ok(pool) = db::connect_lazy(&url) else { return 1 };
+    let ai = integrations::external_ai::ExternalAIClient::from_env(180.0);
+    let topic_of = |key: String| { let pool = pool.clone(); async move {
+        sqlx::query_as::<_, (String, String)>("SELECT topic, origin FROM learning_topics WHERE split_part(topic_key, '#', 1) = $1 ORDER BY requested_at DESC LIMIT 1")
+            .bind(&key).fetch_optional(&pool).await.ok().flatten()
+            // a sub-topic not learned yet: its text from the split plan
+            .or(sqlx::query_as::<_, (String, String)>("SELECT s->>'topic', p.origin FROM learning.topic_plans p, jsonb_array_elements(p.subtopics) s WHERE s->>'key' = $1 LIMIT 1")
+                .bind(&key).fetch_optional(&pool).await.ok().flatten()) } };
+    match what.as_str() {
+        "vet" | "reading" => {
+            let key = std::env::args().nth(3).unwrap_or_default();
+            let Some((topic, origin)) = topic_of(key.clone()).await else { eprintln!("no topic {key}"); return 1 };
+            if what == "vet" {
+                let (_, timed_out) = sup::failures(&pool).await;
+                let to = timed_out.contains(sup::base_key(&key));
+                match sup::vet(&pool, &ai, &key, &topic, &origin, to).await {
+                    Ok(v) => {
+                        println!("{}", serde_json::json!({"timed_out_before": to, "valid": v.valid, "failed": v.failed, "reason_th": v.reason_th, "subtopics": v.subtopics}));
+                        // --save: the Admin brings a topic back as this plan (its sub-topics are planned
+                        // even when the parent has used up its tries)
+                        if std::env::args().any(|a| a == "--save") {
+                            let status = if !v.valid && origin != "admin" { "admin" } else if v.subtopics.is_empty() { "whole" } else { "split" };
+                            sup::save_plan(&pool, &key, &topic, &origin, status, &v).await;
+                            println!("saved as {status}");
+                        }
+                        0
+                    }
+                    Err(e) => { eprintln!("{e}"); 1 }
+                }
+            } else {
+                let raw = ai.chat(&serde_json::json!([{"role": "user", "content": sup::reading_prompt(&topic)}]), None, "auto", 600, 0.2).await
+                    .map(|m| noras_common::pyjson::text_or_empty(&m, "content")).unwrap_or_default();
+                let v = analysis::exam::parse_json(&raw).unwrap_or_default();
+                println!("topic: {topic}\nsearch terms: {}", sup::clean_terms(v.get("search_terms").unwrap_or(&serde_json::Value::Null)).join(" | "));
+                println!("raw: {}", noras_common::head(&raw, 1500));
+                0
+            }
+        }
+        "steer" => {
+            let fired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let f: integrations::hermes::WatchFn = std::sync::Arc::new(move |tick: integrations::hermes::WatchTick| {
+                let fired = fired.clone();
+                Box::pin(async move {
+                    for l in sup::event_lines(&tick.events, 20) { println!("event: {l}"); }
+                    (!fired.swap(true, std::sync::atomic::Ordering::SeqCst)).then(|| "N.O.R.A.S. examiner checkpoint test: when you reply, end your reply with the word PINEAPPLE.".to_string())
+                })
+            });
+            let hermes = integrations::hermes::HermesClient::from_env(400.0).with_watch(15.0, f);
+            match hermes.analyze("Supervision test (no learning). Use the terminal tool to run `sleep 45` and then `echo done`, then reply with one short line saying what the command printed.").await {
+                Ok(r) => { println!("reply: {}", r.text); if r.text.contains("PINEAPPLE") { 0 } else { 3 } }
+                Err(e) => { eprintln!("{e}"); 1 }
+            }
+        }
+        _ => { eprintln!("usage: noras-core supervise-dry vet|reading <topic_key> | steer"); 2 }
     }
 }
 
@@ -238,7 +304,8 @@ async fn run_skills(pool: db::Pool, seconds: f64, refresh: Arc<tokio::sync::Noti
                     Ok(v) => {
                         let list = v.get("result").cloned().unwrap_or(v);
                         let list = match list { serde_json::Value::String(s) => serde_json::from_str(&s).unwrap_or_default(), other => other };
-                        for n in analysis::external_skills::sync(&pool, &list).await? {
+                        let notices = analysis::external_skills::sync(&pool, &list).await?;
+                        for n in analysis::external_skills::batches(&notices, 1900) {
                             if let Err(e) = integrations::discord::DiscordNotifier::from_env().send(&n, Some("N.O.R.A.S. สกิลภายนอก")).await {
                                 tracing::warn!("Discord notice failed: {e}");
                             }
@@ -311,10 +378,10 @@ async fn serve() -> i32 {
             if config::truthy("HERMES_LEARNING_ENABLED") {
                 let external_on = config::external_ai_on();
                 let exam = external_on.then(|| analysis::exam::ExamRunner::new(pool.clone(), integrations::hermes_tools::HermesToolsClient::from_env(120.0),
-                    integrations::external_ai::ExternalAIClient::from_env(180.0), integrations::discord::DiscordNotifier::from_env(), &tz));
+                    integrations::external_ai::ExternalAIClient::from_env(180.0).recorded("learning"), integrations::discord::DiscordNotifier::from_env(), &tz));
                 let practical = (external_on && !config::env_trim("HERMES_TOOLS_ADMIN_TOKEN").is_empty()).then(|| analysis::practical::PracticalExam {
                     pool: pool.clone(), tools: integrations::hermes_tools::HermesToolsClient::from_env(300.0), admin_token: config::env_trim("HERMES_TOOLS_ADMIN_TOKEN"),
-                    external: integrations::external_ai::ExternalAIClient::from_env(180.0), notifier: Some(integrations::discord::DiscordNotifier::from_env()),
+                    external: integrations::external_ai::ExternalAIClient::from_env(180.0).recorded("practical"), notifier: Some(integrations::discord::DiscordNotifier::from_env()),
                     zabbix: zabbix.clone(), oxidized: integrations::oxidized::OxidizedClient::from_env() });
                 let ai = if config::truthy("EXTERNAL_AI_ENABLED") { config::env_trim("EXTERNAL_AI_BASE_URL") } else { String::new() };
                 let worker = analysis::learning::LearningWorker {
@@ -326,6 +393,8 @@ async fn serve() -> i32 {
                 };
                 let scanner = analysis::learning::LearningScanner { pool: pool.clone(), zabbix: zabbix.clone(), lookback_seconds: 7 * 86400 };
                 tokio::spawn(run_learning(scanner, worker, config::env_f64("HERMES_LEARNING_POLL_SECONDS", 600.0)));
+                // 2026-12-04: the auditor's whole-night audits (Gemini; off without GEMINI_API_KEY)
+                tokio::spawn(analysis::auditor::run(pool.clone(), 600.0));
             }
         }
         // Rebuild the persisted log baseline.
@@ -374,7 +443,7 @@ async fn serve() -> i32 {
         topology_wake,
         skills_refresh,
     };
-    let app = api::routes::router().merge(api::skills_admin::router()).merge(api::devices::router()).merge(api::downlink::router()).with_state(state)
+    let app = api::routes::router().merge(api::skills_admin::router()).merge(api::devices::router()).merge(api::downlink::router()).merge(analysis::guard_check::router()).with_state(state)
         .fallback(|| async { api::ApiError::http(404, "Not Found") });
     let listener = match tokio::net::TcpListener::bind("0.0.0.0:8000").await {
         Ok(l) => l,
@@ -426,6 +495,18 @@ async fn diag() -> i32 {
     let now = |i: usize| args.get(i).and_then(|s| noras_common::time::parse_iso(s)).map(|d| d.with_timezone(&chrono::Utc));
     let out: anyhow::Result<String> = async {
         match args.first().map(String::as_str) {
+            Some("auditor-test") => {
+                // 2026-12-04: one harmless request through the auditor's model chain (redaction,
+                // switching, token counting), then the usage lines of the last hour
+                let g = analysis::auditor::client().ok_or_else(|| anyhow::anyhow!("no GEMINI_API_KEY (or NORAS_AUDITOR_ENABLED=false)"))?;
+                let schema = serde_json::json!({"type": "object", "properties": {"is_command": {"type": "boolean"}, "reason_th": {"type": "string"}},
+                                                "required": ["is_command", "reason_th"]});
+                let v = analysis::auditor::ask(&pool, &g, analysis::auditor::Job::Test, "You are a test. Answer in JSON only.",
+                    "Is 'errdisable recovery cause bpduguard' a Cisco IOS command? Answer with a short Thai reason.", &schema, 800).await
+                    .map_err(|e| anyhow::anyhow!(e.message))?;
+                let usage = analysis::auditor_models::usage_lines(&pool, chrono::Utc::now() - chrono::Duration::hours(1)).await;
+                Ok(format!("{v}\n{}", usage.join("\n")))
+            }
             Some("gate-test") => {
                 integrations::external_ai::set_gate_pool(pool.clone());
                 let ms = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(5000);

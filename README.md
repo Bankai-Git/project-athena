@@ -189,7 +189,9 @@ flowchart TD
   B -- "ไม่ได้ทั้งคู่" --> P["หยุดรอ แล้วต่อใน session เดิม"]
   P --> B
   B -- "ได้" --> C["เลือกหัวข้อจากฐานข้อมูล<br/>(คำขอ admin, ปัญหาซ้ำ, รุ่นอุปกรณ์)"]
-  C --> D["เรียน 3 ชม.<br/>จดบันทึก [note] จากแหล่งที่เชื่อถือ ≥2 แหล่ง"]
+  C --> V["Typhoon ตรวจหัวข้อ และแบ่งเป็นหัวข้อย่อย 2–6 ข้อ"]
+  V --> H1["Typhoon helper (delegate_task)<br/>ค้นและเปิดหน้าเว็บจากรายการที่เชื่อถือ"]
+  H1 --> D["เรียน 3 ชม.<br/>จดบันทึก [note] จากแหล่งที่เชื่อถือ ≥2 เว็บ<br/>Typhoon checkpoint ทุก 20 นาที"]
   D --> E["สอบข้อเขียน 1 ชม.<br/>(ปิดตำรา, Typhoon ออกข้อสอบ)"]
   E --> F["สอบปฏิบัติ 1 ชม.<br/>บนสวิตช์จริงผ่านเครื่องมือที่คุมสิทธิ์"]
   F --> G["กู้ config จาก Oxidized<br/>แล้วตรวจว่าตรงกับก่อนสอบ"]
@@ -207,6 +209,9 @@ flowchart TD
 - ทุกลิงก์ที่อ้างต้องเปิดได้จริงตอนนั้น
 - ในช่วงสอบ ห้ามใช้เว็บ และ session สอบข้อเขียนห้ามใช้เครื่องมือใดเลย
 - Sub-agent ของ Hermes รันบน Typhoon และใช้ได้เฉพาะเครื่องมือเว็บสาธารณะ
+- Alert มาก่อนการเรียนเสมอ: เมื่อมี Alert ที่ต้องวิเคราะห์ งานเรียนทุกชนิดหยุดชั่วคราว แล้วทำต่อใน session เดิม และได้เวลาคืน
+- Typhoon เป็นทั้งผู้ช่วยค้น (helper) และผู้คุมการเรียน (checkpoint และตรวจโน้ตตามนโยบาย) ส่วน Gemini (free tier ข้อมูลถูกปิดบัง) เป็นผู้ตรวจสอบอิสระ และเป็นความเห็นที่สองของ guard ว่าหน้าเว็บตรงหัวข้อหรือไม่ (โหมด shadow)
+- เครื่องมือ terminal และไฟล์ของ Hermes ทำงานใน `hermes-sandbox` ที่มองไม่เห็นข้อมูลของ Hermes และออกอินเทอร์เน็ตไม่ได้
 - รายละเอียดเกณฑ์ผ่าน การอุทธรณ์ผลสอบ และประวัติการแก้ไข อยู่ใน `Remember/README.md`
 
 ## ผังเครือข่ายของเครื่อง
@@ -424,6 +429,8 @@ noras-rs/dist/noras-setup
 | รายงานรายวัน | `DAILY_REPORT_ENABLED`, `DAILY_REPORT_AT` |
 | Discord | `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` |
 | อุปกรณ์ | `DEVICE_EVENT_TOKEN`, `DEVICE_ACTION_TOKEN`, `DEVICE_ZABBIX_TOKEN` |
+| Gemini auditor (ตั้งแต่ 2026-12-04) | `NORAS_AUDITOR_SHADOW` (true), `NORAS_AUDITOR_MODELS_LIGHT`, `NORAS_AUDITOR_MODELS_HEAVY`, `NORAS_AUDITOR_CAPS` (guard=15,steer=6,plan=3,night_parts=6,night_total=150), `NORAS_AUDITOR_LIMITS`, `NORAS_AUDITOR_CHUNK_TOKENS` |
+| Guard + Gemini (ตั้งแต่ 2026-12-05) | `NORAS_GUARD_GEMINI_SHADOW` (true) |
 
 `noras-database/.env`: `POSTGRES_SUPERUSER_PASSWORD`, `NORAS_DB_USER`, `NORAS_DB_PASSWORD`, `DATABASE_URL`, `GRAFANA_DB_USER`, `GRAFANA_DB_PASSWORD`, `ZABBIX_DB_USER`, `ZABBIX_DB_PASSWORD`, `ZABBIX_MONITOR_DB_PASSWORD`, `HERMES_DB_PASSWORD`, `GUACAMOLE_DB_PASSWORD`, `NETBOX_ADMIN_USER`, `NETBOX_ADMIN_PASSWORD` รหัสผ่านที่อยู่ใน `DATABASE_URL` ควรใช้ตัวอักษรที่ปลอดภัยใน URL
 
@@ -438,7 +445,8 @@ noras-rs/dist/noras-setup
 | ที่อยู่ | เนื้อหา |
 |---|---|
 | `~/.hermes/` | ข้อมูลของ Hermes (config, `.env`, memory, skills, `noras/learning/`) |
-| `~/.config/noras-secrets/` | บัญชีสอบ `noras-exam` (`exam-device.json`, สิทธิ์ 0600) และกุญแจ sandbox ตั้งไว้นอก Dropbox |
+| `~/.config/noras-secrets/` | บัญชีสอบ `noras-exam` (`exam-device.json`, สิทธิ์ 0600), กุญแจ sandbox, `gemini.env` (`GEMINI_API_KEY`) และ `guard-core.env` (`GUARD_CORE_TOKEN`) ตั้งไว้นอก Dropbox |
+| `~/.hermes/noras/guard-core.token` | token เดียวกับ `GUARD_CORE_TOKEN` ให้ guard ใช้เรียก Core (สิทธิ์ 0600) |
 | `~/.config/noras-hermes-managed/` | ค่าที่ระบบบังคับให้ Hermes (mount เป็น `/etc/hermes`) |
 | `/etc/noras/device-token` | token ของ host ที่ส่งเหตุการณ์อุปกรณ์ให้ Core |
 | `/var/lib/noras-uplink/` | สถานะของ noras-uplink |
@@ -455,15 +463,29 @@ noras-rs/dist/noras-setup
 │   └── งานวิจัยที่เกี่ยวข้อง/
 ├── docs/                      เอกสารสถาปัตยกรรม ความปลอดภัย และตัวอย่าง config ของ host
 ├── spec/                      SPEC ของการลดสิทธิ์ Hermes
-├── tasks/                     แผนและรายการงาน (plan, todo)
+├── tasks/                     แผนและรายการงาน
+│   ├── plan.md, todo.md       ลดสิทธิ์ฐานข้อมูลของ Hermes (เหลือตรวจหลังคืนเรียน)
+│   ├── plan-hermes-sandbox.md, todo-hermes-sandbox.md   ย้ายเครื่องมือ Hermes ไป sandbox
+│   └── plan-rag-qlora.md, todo-rag-qlora.md   RAG และ QLoRA (รออนุมัติ)
 ├── noras-rs/                  โค้ด Rust ทั้งหมด (Cargo workspace)
-│   ├── crates/                noras-core, noras-common, noras-setup, hermes-tools,
-│   │                          memory-guard, n8n-inventory, n8n-build
+│   ├── crates/
+│   │   ├── noras-core/        Core: API, worker, การเรียนรู้และสอบ, บอท Discord
+│   │   │   ├── src/analysis/  pipeline/service (วิเคราะห์ Alert), learning, exam, practical,
+│   │   │   │                  appeal, skills, sessions, supervisor (Typhoon คุมการเรียน),
+│   │   │   │                  auditor + auditor_models (Gemini), guard_check, daily_report
+│   │   │   └── migrations/    SQL 26 ไฟล์ (0001–0026)
+│   │   ├── memory-guard/      hook ตรวจเครื่องมือของ Hermes: hook, sources, notes, tiers,
+│   │   │                      delegation, evidence, gemini_check, auditor_rules, writes ฯลฯ
+│   │   ├── hermes-tools/      เครื่องมืออ่านข้อมูลและตัวเปิดสอบปฏิบัติ
+│   │   ├── noras-setup/       ตั้งค่า Zabbix, Oxidized, Guacamole, กุญแจ sandbox
+│   │   ├── noras-common/      ตัวช่วยร่วม
+│   │   └── n8n-inventory/, n8n-build/
 │   ├── docker/                Dockerfile ของ image ที่เราสร้างเอง
 │   ├── build.sh, cargo.sh     build ใน Docker (output เก็บใน volume)
 │   └── PORTING.md             บันทึกการย้ายจาก Python
 ├── server-ubuntu-1/           Compose: Ollama, Hermes, hermes-tools, cache, sandbox
-│   ├── hermes/                Dockerfile, hooks (memory-guard), skills ที่ mount เข้า Hermes
+│   ├── hermes/                Dockerfile, hooks (memory-guard), make-pg-service.sh
+│   │   └── skills/            noras-learning-policy, noras-data (mount เข้า Hermes แบบอ่านอย่างเดียว)
 │   └── hermes-cache/          entrypoint ของ PostgreSQL standby
 ├── server-ubuntu-2/           Compose: include ทุก sub-stack ด้านล่าง
 │   └── host-agent/            ตัวติดตั้ง Zabbix agent2 บน host
@@ -481,22 +503,23 @@ noras-rs/dist/noras-setup
 ├── noras-monitoring/          Grafana, Prometheus และตัวจำลอง topology
 ├── n8n/                       Compose, ตัวสำรวจ inventory และ workflow หน้าโครงสร้างระบบ
 ├── host/                      ตัวติดตั้งและไฟล์ของ host (downlink, devices, detect-os, polkit, console)
-└── work/                      สคริปต์ครั้งเดียวและไฟล์สำรองก่อนเปลี่ยนแปลง (เก็บเป็นประวัติ)
+└── work/                      สคริปต์ครั้งเดียว ไฟล์สำรองก่อนเปลี่ยนแปลง และบันทึกรอบเรียน
+                               (เช่น vlan-run-20261205/ รายงานภาษาไทยของรอบ VLAN)
 ```
 
 รายละเอียดของส่วนที่ทำงานเป็นหน่วยของตัวเองอยู่ใน `noras-core/README.md` (Core, endpoint, worker) และ `noras-database/README.md` (PostgreSQL, role, NetBox, log, Oxidized) ทั้งสองไฟล์ปรับให้ตรงกับระบบ Rust แล้วเมื่อ 2026-12-03
 
 ## โค้ด Rust
 
-ตั้งแต่ 2026-11-30 โค้ด NORAS ทั้งหมดเป็น Rust ใน `noras-rs/` (ประมาณ 19,600 บรรทัด) ซอฟต์แวร์ของคนอื่น (Hermes, NetBox, Zabbix, Oxidized, n8n, Guacamole) ไม่ได้แก้ซอร์ส
+ตั้งแต่ 2026-11-30 โค้ด NORAS ทั้งหมดเป็น Rust ใน `noras-rs/` (ประมาณ 25,300 บรรทัด) ซอฟต์แวร์ของคนอื่น (Hermes, NetBox, Zabbix, Oxidized, n8n, Guacamole) ไม่ได้แก้ซอร์ส
 
 | Crate | ผลลัพธ์ | หน้าที่ |
 |---|---|---|
-| `noras-core` | `noras-core serve`, `discord-bot`, `migrate`, `health`, `diag` | API รับ webhook, worker วิเคราะห์ปัญหา, การเรียนรู้และสอบของ Hermes, บอท Discord, migration 20 ไฟล์ใน `migrations/` |
+| `noras-core` | `noras-core serve`, `discord-bot`, `migrate`, `health`, `diag` | API รับ webhook, worker วิเคราะห์ปัญหา, การเรียนรู้และสอบของ Hermes, บอท Discord, Typhoon คุมการเรียน, Gemini auditor, migration 26 ไฟล์ใน `migrations/` |
 | `noras-common` | library | ระดับความรุนแรง, ตัวช่วยร่วม |
 | `noras-setup` | `noras-setup <command>` | ตั้งค่า Zabbix, Oxidized, Guacamole, บัญชีสอบ และกุญแจ sandbox |
 | `hermes-tools` | image `noras/hermes-tools:rust` | เครื่องมืออ่านข้อมูลแบบตายตัวสำหรับ Core (ไม่รับ SQL หรือ shell) และตัวเปิดการสอบปฏิบัติ |
-| `memory-guard` | hook `/opt/noras-hooks/memory-guard` | ตรวจทุกการเรียกเครื่องมือของ Hermes ล้มแบบปิด (fail closed) |
+| `memory-guard` | hook `/opt/noras-hooks/memory-guard` | ตรวจทุกการเรียกเครื่องมือของ Hermes ล้มแบบปิด (fail closed, timeout 45 วินาที) และถาม Gemini ผ่าน Core เมื่อการนับคำบอกว่าไม่ตรงหัวข้อ |
 | `n8n-inventory` | image `noras/n8n-inventory:rust` | สำรวจ inventory ให้ n8n |
 | `n8n-build` | binary | สร้าง workflow และ flowchart หน้าโครงสร้างระบบจาก `structure-data.json` |
 
@@ -537,7 +560,8 @@ container ที่ไม่เปิดพอร์ตออกมา: `discord
 
 ## ความปลอดภัย
 
-- ข้อมูลดิบไม่ออกนอกเครื่อง สิ่งที่ส่งไป Typhoon ผ่าน HTTPS ถูกกรองด้วย allow-list ของฟิลด์ และปิดบังรหัสผ่าน คีย์ SNMP IP, MAC และ serial
+- ข้อมูลดิบไม่ออกนอกเครื่อง สิ่งที่ส่งไป Typhoon ผ่าน HTTPS ถูกกรองด้วย allow-list ของฟิลด์ และปิดบังรหัสผ่าน คีย์ SNMP IP, MAC และ serial ส่วนที่ส่งไป Gemini (free tier) ถูกปิดบังทั้งหมดก่อนส่ง และไม่มีชื่อ host
+- Sub-agent ของ Hermes รันบน Typhoon guard อนุญาตเฉพาะเครื่องมือเว็บและการอ่านแคชหน้าเว็บ (Hermes v0.23 ไม่มีตัวจำกัด toolsets ของตัวเอง guard จึงเป็นด่านเดียว)
 - Hermes ไม่มีสิทธิ์เขียนฐานข้อมูล role `hermes` เป็น NOSUPERUSER อ่านเฉพาะข้อมูลปฏิบัติการ ไม่มีตารางลับ (macros, tokens, sessions) และอ่านจาก cache แบบ hot standby การทำ replication ใช้ role แยก `hermes_replicator` ที่มีสิทธิ์ REPLICATION อย่างเดียว ข้อกำหนดอยู่ใน `spec/SPEC-hermes-least-privilege.md`
 - `memory-guard` ตรวจทุกการเรียกเครื่องมือของ Hermes: บล็อกการเขียน memory ที่ไม่ตรงกฎ, บล็อกการเข้าถึงไฟล์ลับ, ห้ามแตะ eno52 และ `noras-uplink`, ห้ามส่ง IP/MAC/ความลับออกไปในคำขอเว็บ และจำกัด sub-agent ให้ใช้เว็บสาธารณะได้อย่างเดียว
 - Hermes แยกออกจากเครือข่ายอุปกรณ์ ใช้ sandbox ผ่านตัวคั่น (`hermes-sandbox-gate`) ข้อมูลรายละเอียดอยู่ใน `Remember/README.md`
@@ -579,4 +603,4 @@ container ที่ไม่เปิดพอร์ตออกมา: `discord
 - `noras-database/netbox-docker/` ไม่อยู่ใน repo แต่มี patch ให้ ตามหัวข้อติดตั้งข้อ 2 patch ผมตรวจแล้วว่าใช้กับ upstream commit `7689fec` ได้โดยไม่ติด
 - ระบบถูกออกแบบรอบเครื่องเดียว สวิตช์เดียว และเครือข่ายมหาวิทยาลัยหนึ่งแห่ง ค่าบางอย่าง (ชื่อ interface `eno49` และ `eno52`, subnet `192.168.100.0/24` และ `172.18.144.0/24`, ชื่อสวิตช์ `SW-2960S-01`) ฝังอยู่ในโค้ด สคริปต์ และ Zabbix template ถ้าจะใช้กับเครื่องอื่น ต้องแก้หลายจุด
 - ส่วนที่ไม่ได้ตรวจในรอบเขียนเอกสารนี้: การทำงานของ `noras-uplink` และขั้นตอนสร้างบัญชี Discord bot ซึ่งบันทึกอยู่ใน `Remember/README.md` เท่านั้น
-- ที่เขียนไว้ในไฟล์นี้ตรงกับสถานะของโค้ดวันที่ 2026-12-03 ถ้าเอกสารกับ `Remember/README.md` ขัดกัน ให้ถือ `Remember/README.md` เป็นหลัก
+- ที่เขียนไว้ในไฟล์นี้ตรงกับสถานะของโค้ดวันที่ 2026-12-05 ถ้าเอกสารกับ `Remember/README.md` ขัดกัน ให้ถือ `Remember/README.md` เป็นหลัก

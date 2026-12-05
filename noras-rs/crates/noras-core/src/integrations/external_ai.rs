@@ -85,13 +85,21 @@ pub struct ExternalAIClient {
     key: String,
     pub model: String,
     timeout: f64,
+    /// 2026-12-04 (auditor Q7): learning and exam calls are kept (masked) for the auditor AI.
+    pub record_as: Option<&'static str>,
 }
 
 impl ExternalAIClient {
     pub fn new(base_url: &str, api_key: &str, model: &str, timeout: f64) -> Self {
         Self { encrypted: base_url.trim().to_lowercase().starts_with("https://"), on_host: false, reasoning_effort: None,
                url: format!("{}/chat/completions", base_url.trim_end_matches('/')), key: api_key.to_string(),
-               model: model.to_string(), timeout }
+               model: model.to_string(), timeout, record_as: None }
+    }
+
+    /// Keep every call of this client in auditor.ai_calls under `purpose`.
+    pub fn recorded(mut self, purpose: &'static str) -> Self {
+        self.record_as = Some(purpose);
+        self
     }
 
     /// Tests only: a plain-http mock that counts as encrypted.
@@ -161,9 +169,28 @@ impl ExternalAIClient {
                 _ => return Err(ExternalAIError(error)),
             }
         }
-        data.and_then(|d| d.pointer("/choices/0/message").cloned()).filter(Value::is_object)
-            .ok_or_else(|| ExternalAIError("external AI response has no message".into()))
+        let message = data.and_then(|d| d.pointer("/choices/0/message").cloned()).filter(Value::is_object)
+            .ok_or_else(|| ExternalAIError("external AI response has no message".into()))?;
+        if let (Some(purpose), Some(pool)) = (self.record_as, GATE_POOL.get()) {
+            let prompt = crate::analysis::sanitize::mask(&messages_text(messages));
+            let answer = crate::analysis::sanitize::mask(&noras_common::pyjson::text_or_empty(&message, "content"));
+            let (pool, model) = (pool.clone(), self.model.clone());
+            tokio::spawn(async move {
+                if let Err(e) = sqlx::query("INSERT INTO auditor.ai_calls (purpose, model, prompt, answer) VALUES ($1,$2,$3,$4)")
+                    .bind(purpose).bind(model).bind(prompt).bind(answer).execute(&pool).await {
+                    tracing::warn!("Could not keep the {purpose} call for the auditor: {e}");
+                }
+            });
+        }
+        Ok(message)
     }
+}
+
+/// The text of a chat request, one "role: content" block per message.
+pub fn messages_text(messages: &Value) -> String {
+    messages.as_array().into_iter().flatten()
+        .map(|m| format!("{}: {}", m["role"].as_str().unwrap_or(""), noras_common::pyjson::text_or_empty(m, "content")))
+        .collect::<Vec<_>>().join("\n")
 }
 
 /// Held while one request to the external AI runs: the in-process permit, plus the database

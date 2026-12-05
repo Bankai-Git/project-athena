@@ -116,6 +116,8 @@ pub fn session_family(session_id: &str) -> R<Vec<String>> {
     with_family(&state()?, session_id)
 }
 
+/// 2026-12-03 (user decision Q4): only pages that were opened (web_extract, browser_*), never a
+/// search result that merely lists a URL.
 pub fn session_fetched_text(session_id: &str) -> R<String> {
     if session_id.is_empty() {
         return Ok(String::new());
@@ -123,19 +125,19 @@ pub fn session_fetched_text(session_id: &str) -> R<String> {
     let con = state()?;
     let ids = with_family(&con, session_id)?;
     let marks = vec!["?"; ids.len()].join(",");
+    // 2026-12-04 (user decision Q10): the tool RESULTS only, and only pages that came back with
+    // content; the call arguments used to count, so a URL that failed to load was "read"
     let sql = format!(
-        "SELECT coalesce(content,'') || ' ' || coalesce(tool_calls,'') FROM messages \
-         WHERE session_id IN ({marks}) AND (tool_name LIKE 'web_%' OR tool_name LIKE 'browser_%' \
-         OR tool_calls LIKE '%web_extract%' OR tool_calls LIKE '%web_search%' \
-         OR tool_calls LIKE '%browser_%')"
+        "SELECT tool_name, coalesce(content,'') FROM messages \
+         WHERE session_id IN ({marks}) AND (tool_name LIKE 'web_extract%' OR tool_name LIKE 'browser_%')"
     );
     let mut st = con.prepare(&sql)?;
-    let rows = st.query_map(rusqlite::params_from_iter(ids.iter()), |r| sql_text(r, 0))?;
+    let rows = st.query_map(rusqlite::params_from_iter(ids.iter()), |r| Ok((sql_text(r, 0)?, sql_text(r, 1)?)))?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r?);
     }
-    Ok(out.join("\n"))
+    Ok(pages_read(&out))
 }
 
 /// True when the notebook already holds a note with this fact (same words, case/space-insensitive)
@@ -193,4 +195,27 @@ pub fn domain_tier(host: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// True when this session (family) already saved a memory entry pointing to the same skill
+/// ("| skill: <name>"); a reworded resend is acknowledged instead of judged again (2026-12-03).
+pub fn skill_pointer_saved(content: &str, saved: &Path, sessions: &[String]) -> bool {
+    let Some(skill) = SKILL_REF.captures(content).map(|c| c[1].to_string()) else { return false };
+    let Ok(text) = fs::read_to_string(saved) else { return false };
+    text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).any(|r| {
+        field(&r, "tool") == "memory" && sessions.iter().any(|s| *s == field(&r, "session_id"))
+            && r.get("operations").and_then(Value::as_array).into_iter().flatten()
+                .any(|o| SKILL_REF.captures(&field(o, "content")).map(|c| c[1] == skill).unwrap_or(false))
+    })
+}
+
+/// True when this session already called `tool` (its tool_calls name it).
+pub fn session_called(session_id: &str, tool: &str) -> R<bool> {
+    if session_id.is_empty() {
+        return Ok(false);
+    }
+    let con = state()?;
+    let n: i64 = con.query_row("SELECT count(*) FROM messages WHERE session_id = ? AND coalesce(tool_calls,'') LIKE ?",
+        rusqlite::params![session_id, format!("%\"{tool}\"%")], |r| r.get(0))?;
+    Ok(n > 0)
 }

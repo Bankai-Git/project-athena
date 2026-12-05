@@ -9,14 +9,15 @@ fn web_only_passes() {
 }
 
 #[test]
-fn missing_or_wider_toolsets_block() {
-    let p = delegation_toolset_problem(&json!({"goal": "g"})).unwrap();
-    assert!(p.contains("inherit every tool"));
+fn wider_toolsets_block() {
+    // 2026-12-05 F1: no toolsets is fine (Hermes v0.23 has no toolsets argument; child_tool_problem keeps
+    // every sub-agent to web tools)
+    assert!(delegation_toolset_problem(&json!({"goal": "g"})).is_none());
     let p = delegation_toolset_problem(&json!({"goal": "g", "toolsets": ["web", "terminal"]})).unwrap();
     assert!(p.contains("terminal"));
     let p = delegation_toolset_problem(&json!({"tasks": [{"goal": "a", "toolsets": ["web"]}, {"goal": "b", "toolsets": ["file"]}]})).unwrap();
     assert!(p.starts_with("sub-agent 2"));
-    assert!(delegation_toolset_problem(&json!({"tasks": [{"goal": "a"}]})).is_some());
+    assert!(delegation_toolset_problem(&json!({"tasks": [{"goal": "a"}]})).is_none());
 }
 
 #[test]

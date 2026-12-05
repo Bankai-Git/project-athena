@@ -22,7 +22,7 @@ use noras_common::{head, pyjson, redact::redact_core as redact, tail};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -263,7 +263,15 @@ impl PracticalExam {
             .fetch_all(&self.pool).await.unwrap_or_default();
         let late: Vec<(String, String)> = late_rows.iter().filter_map(|(e, n, t)| t.clone().map(|t| (format!("{}/{n}", &e.to_string()[..8]), t))).collect();
         details.insert("late_notes".into(), json!(late_rows.iter().map(|(e, n, _)| json!({"exam_id": e.to_string(), "note": n})).collect::<Vec<_>>()));
-        let good = certified_note_texts(&notes, cert.as_ref(), &late);
+        let mut good = certified_note_texts(&notes, cert.as_ref(), &late);
+        // 2026-12-04 (auditor Q5): notes the auditor held wait for the Admin
+        let held = crate::analysis::auditor::held_notes(&self.pool).await;
+        let cert_id = cert.as_ref().map(|c| pyjson::text_or_empty(c, "certificate_id")).unwrap_or_default();
+        let late_ids: HashMap<String, (String, String)> = late_rows.iter().map(|(e, n, _)| (format!("{}/{n}", &e.to_string()[..8]), (e.to_string(), n.clone()))).collect();
+        good.retain(|(k, _)| match late_ids.get(k) {
+            Some((e, n)) => crate::analysis::auditor::usable(&held, e, n, true),
+            None => crate::analysis::auditor::usable(&held, &cert_id, k, false),
+        });
         details.insert("certified_note_texts".into(), Value::Object(good.iter().map(|(k, v)| (k.clone(), json!(v))).collect()));
         let mut note_names: Vec<String> = notes.keys().cloned().collect();
         note_names.sort();

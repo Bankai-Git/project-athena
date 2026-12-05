@@ -1,7 +1,10 @@
 pub mod appeal;
+pub mod auditor;
+pub mod auditor_models;
 pub mod daily_report;
 pub mod external_skills;
 pub mod exam;
+pub mod guard_check;
 pub mod learning;
 pub mod pipeline;
 pub mod practical;
@@ -9,3 +12,4 @@ pub mod sanitize;
 pub mod service;
 pub mod sessions;
 pub mod skills;
+pub mod supervisor;

@@ -7,6 +7,9 @@
 set -eu
 val() { grep "^$2=" "$1" | head -1 | cut -d= -f2-; }
 PW=$(val server-ubuntu-1/.env HERMES_DB_PASSWORD)
+# 2026-12-04: the guard's own role (reads only the auditor's active rules); the sandbox where
+# Hermes' tools run never gets this file
+GPW=$(val server-ubuntu-1/.env NORAS_GUARD_DB_PASSWORD || true)
 NBDB=$(val noras-database/netbox-docker/env/postgres.env POSTGRES_DB)
 OUT=${HERMES_DATA_DIR:-$HOME/.hermes}/noras/pg_service.conf
 mkdir -p "$(dirname "$OUT")"
@@ -47,5 +50,18 @@ user=hermes
 password=$PW
 application_name=hermes
 EOF
+if [ -n "$GPW" ]; then
+cat >> "$OUT" <<EOF
+
+# The guard only (memory-guard hook): SELECT on auditor.guard_rules (kind, pattern, status)
+[noras_guard]
+host=noras-postgres
+port=5432
+dbname=noras
+user=noras_guard
+password=$GPW
+application_name=memory-guard
+EOF
+fi
 chmod 600 "$OUT"
 echo "wrote $OUT"

@@ -44,8 +44,13 @@ mod notes;
 mod knowledge;
 mod delegation;
 mod hook;
+mod tiers;
+mod auditor_rules;
+mod gemini_check;
 
 pub use settings::*;
+pub use auditor_rules::*;
+pub use gemini_check::*;
 pub use stop::*;
 pub use util::*;
 pub use skills_fs::*;
@@ -61,3 +66,4 @@ pub use notes::*;
 pub use knowledge::*;
 pub use delegation::*;
 pub use hook::*;
+pub use tiers::*;

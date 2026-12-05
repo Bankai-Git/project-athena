@@ -457,7 +457,7 @@ mod tests {
         let sel = vec![json!({"selementid": "1", "elementtype": "0", "elements": [{"hostid": "10"}]})];
         let links = vec![json!({"selementid1": "9", "selementid2": "1", "label": "Downlink · eno49 ⇄ Gi2/0/1 · VLAN 1"})];
         let mut sw = vec![json!({"hostid": "10", "neighbors": [
-            {"name": "thanawut-ProLiant-DL360-Gen9", "local_port": "Gi2/0/1", "remote_port": "eno49"},
+            {"name": "project-athena", "local_port": "Gi2/0/1", "remote_port": "eno49"},
             {"name": "AP-1", "local_port": "Gi2/0/10", "remote_port": "eno49"},
             {"name": "AP-2", "local_port": "Gi2/0/2", "remote_port": "Gi0"}]})];
         assert_eq!(drop_downlink(&mut sw, &sel, &links), 1);

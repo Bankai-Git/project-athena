@@ -149,6 +149,53 @@ pub async fn decide_appeal(pool: &Pool, exam_id: Uuid, note: &str, certify: bool
     Ok(n > 0)
 }
 
+/// 2026-12-04 (user decision Q3): the Admin's word on a topic Typhoon did not pass. Allow: it is
+/// learned (whole; split later if it runs out of time). Drop: it is never planned again.
+pub async fn decide_topic(pool: &Pool, parent_key: &str, allow: bool, by: &str) -> sqlx::Result<bool> {
+    let n = sqlx::query("UPDATE learning.topic_plans SET status = $2, decided_by = $3, updated_at = now() WHERE parent_key = $1 AND status = 'admin'")
+        .bind(parent_key).bind(if allow { "whole" } else { "dropped" }).bind(by).execute(pool).await?.rows_affected();
+    Ok(n > 0)
+}
+
+/// 2026-12-04 (auditor Q5/Q6): notes the auditor held and the guard rules it added or proposed.
+async fn auditor_section(pool: &Pool) -> sqlx::Result<Vec<String>> {
+    let e = escape;
+    let mut out = Vec::new();
+    let holds: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT exam_id, note, reason_th, text FROM auditor.holds WHERE status = 'held' ORDER BY at").fetch_all(pool).await?;
+    if !holds.is_empty() {
+        out.push("<h2>🛡️ โน้ตที่ผู้ตรวจการระงับใบรับรอง (รอ Admin)</h2>".to_string());
+        for (id, n, why, text) in &holds {
+            out.push(format!("<div class=card><details><summary>{} · สอบ {} · {}</summary><pre>{}</pre></details></div>",
+                e(n), e(&id.to_string()[..8]), e(&head_chars(why, 200)), e(text)));
+        }
+        let opts: String = holds.iter().map(|(id, n, _, _)| format!("<option value='{id}/{}'>{} ({})</option>", e(n), e(n), &id.to_string()[..8])).collect();
+        out.push(format!("<form method=post action=/skills/action><b>คำตัดสินของ Admin</b>
+<label>โน้ต<select name=hold required>{opts}</select></label>
+<label>คำตัดสิน<select name=op required><option value=hold_release>ปล่อย (ใช้เขียน skill รอบถัดไป)</option><option value=hold_reject>ไม่รับรอง</option></select></label>
+<label>ชื่อผู้ใช้ Zabbix<input name=username autocomplete=username required></label>
+<label>รหัสผ่าน Zabbix<input name=password type=password autocomplete=current-password required></label>
+<button type=submit>ยืนยัน</button></form>"));
+    }
+    let rules: Vec<(Uuid, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT rule_id, kind, pattern, reason_th, example, status FROM auditor.guard_rules WHERE status IN ('proposed', 'active') ORDER BY at").fetch_all(pool).await?;
+    if !rules.is_empty() {
+        out.push("<h2>🧱 กฎ Guard จากผู้ตรวจการ (เข้มขึ้นอย่างเดียว)</h2>".to_string());
+        for (_, k, pat, why, ex, st) in &rules {
+            out.push(format!("<div class=card><details><summary>{} · {} · <code>{}</code></summary><p>{}</p><pre>{}</pre></details></div>",
+                if st == "active" { "✅ ใช้งาน" } else { "💡 เสนอ" }, e(k), e(pat), e(why), e(ex)));
+        }
+        let opts: String = rules.iter().map(|(id, k, pat, _, _, st)| format!("<option value='{id}'>[{}] {}: {}</option>", e(st), e(k), e(&head_chars(pat, 80)))).collect();
+        out.push(format!("<form method=post action=/skills/action><b>กฎ Guard</b>
+<label>กฎ<select name=rule required>{opts}</select></label>
+<label>การทำงาน<select name=op required><option value=rule_activate>เปิดใช้ (กฎที่เสนอ)</option><option value=rule_revoke>ยกเลิก</option></select></label>
+<label>ชื่อผู้ใช้ Zabbix<input name=username autocomplete=username required></label>
+<label>รหัสผ่าน Zabbix<input name=password type=password autocomplete=current-password required></label>
+<button type=submit>ยืนยัน</button></form>"));
+    }
+    Ok(out)
+}
+
 async fn render(state: &AppState, msg: &str) -> Response {
     let Some(pool) = state.pool.clone() else { return page("<p class=msg>Database is not configured.</p>") };
     match render_inner(&pool, msg).await {
@@ -208,6 +255,25 @@ async fn render_inner(pool: &Pool, msg: &str) -> sqlx::Result<Response> {
 <label>รหัสผ่าน Zabbix<input name=password type=password autocomplete=current-password required></label>
 <button type=submit>ยืนยัน</button></form>"));
     }
+    // 2026-12-04 (user decision Q3): topics Typhoon did not pass wait for the Admin
+    let topics: Vec<(String, String, Value)> = sqlx::query_as(
+        "SELECT parent_key, parent_topic, verdict FROM learning.topic_plans WHERE status = 'admin' ORDER BY updated_at").fetch_all(pool).await?;
+    if !topics.is_empty() {
+        let opts: String = topics.iter().map(|(k, _, _)| format!("<option value='{}'>{}</option>", e(k), e(&head_chars(k, 90)))).collect();
+        out.push("<h2>🧭 หัวข้อเรียนที่ Typhoon ไม่ผ่าน (รอ Admin)</h2>".to_string());
+        for (k, t, v) in &topics {
+            let failed: Vec<String> = v.get("failed").and_then(Value::as_array).into_iter().flatten().map(|x| noras_common::pyjson::as_text(Some(x))).collect();
+            out.push(format!("<div class=card><details><summary>{} · ไม่ผ่าน: {} · {}</summary><pre>{}</pre></details></div>",
+                e(&head_chars(k, 90)), e(&failed.join(", ")), e(&head_chars(&noras_common::pyjson::text_or_empty(v, "reason_th"), 200)), e(t)));
+        }
+        out.push(format!("<form method=post action=/skills/action><b>คำตัดสินของ Admin</b>
+<label>หัวข้อ<select name=topic required>{opts}</select></label>
+<label>คำตัดสิน<select name=op required><option value=topic_allow>ให้เรียน</option><option value=topic_drop>ไม่เรียน (ตัดออก)</option></select></label>
+<label>ชื่อผู้ใช้ Zabbix<input name=username autocomplete=username required></label>
+<label>รหัสผ่าน Zabbix<input name=password type=password autocomplete=current-password required></label>
+<button type=submit>ยืนยัน</button></form>"));
+    }
+    out.extend(auditor_section(pool).await?);
     let mut group: Option<&str> = None;
     for r in &rows {
         if group != Some(r.device_class.as_str()) {
@@ -306,6 +372,48 @@ async fn skills_action(State(state): State<AppState>, body: Bytes) -> Response {
                     text
                 }
                 Ok(false) => format!("ℹ️ {note} ไม่ได้รอ Admin ตัดสินแล้ว"),
+                Err(e) => return crate::api::ApiError::Db(e).into_response(),
+            }
+        }
+        "topic_allow" | "topic_drop" => {
+            let topic = get("topic");
+            let allow = op == "topic_allow";
+            match decide_topic(&pool, &topic, allow, &user).await {
+                Ok(true) => {
+                    let text = format!("🧭 Admin {user} ตัดสินหัวข้อ `{}`: {}", head_chars(&topic, 120), if allow { "✅ ให้เรียน" } else { "❌ ไม่เรียน" });
+                    if let Err(e) = crate::integrations::discord::DiscordNotifier::from_env().send(&text, None).await {
+                        tracing::warn!("Discord notice failed: {e}");
+                    }
+                    text
+                }
+                Ok(false) => "ℹ️ หัวข้อนี้ไม่ได้รอ Admin ตัดสินแล้ว".to_string(),
+                Err(e) => return crate::api::ApiError::Db(e).into_response(),
+            }
+        }
+        "hold_release" | "hold_reject" => {
+            let Some((exam_id, note)) = parse_appeal_ref(&get("hold")) else { return render(&state, "❌ เลือกโน้ตก่อน").await };
+            let release = op == "hold_release";
+            match crate::analysis::auditor::decide_hold(&pool, exam_id, &note, release, &user).await {
+                Ok(true) => {
+                    let text = format!("🛡️ Admin {user} ตัดสินโน้ตที่ผู้ตรวจการระงับ {note} (สอบ {}): {}", &exam_id.to_string()[..8],
+                                       if release { "✅ ปล่อย (จะเขียนเป็น skill ในรอบสอบปฏิบัติถัดไป)" } else { "❌ ไม่รับรอง" });
+                    crate::analysis::auditor::notify(&text).await;
+                    text
+                }
+                Ok(false) => format!("ℹ️ {note} ไม่ได้รอ Admin ตัดสินแล้ว"),
+                Err(e) => return crate::api::ApiError::Db(e).into_response(),
+            }
+        }
+        "rule_activate" | "rule_revoke" => {
+            let Ok(rule) = Uuid::parse_str(&get("rule")) else { return render(&state, "❌ เลือกกฎก่อน").await };
+            let activate = op == "rule_activate";
+            match crate::analysis::auditor::decide_rule(&pool, rule, activate, &user).await {
+                Ok(true) => {
+                    let text = format!("🧱 Admin {user} {} กฎ Guard {}", if activate { "เปิดใช้" } else { "ยกเลิก" }, &rule.to_string()[..8]);
+                    crate::analysis::auditor::notify(&text).await;
+                    text
+                }
+                Ok(false) => "ℹ️ กฎนี้เปลี่ยนสถานะไปแล้ว".to_string(),
                 Err(e) => return crate::api::ApiError::Db(e).into_response(),
             }
         }

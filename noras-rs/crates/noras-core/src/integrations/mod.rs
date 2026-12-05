@@ -1,5 +1,6 @@
 pub mod discord;
 pub mod external_ai;
+pub mod gemini;
 pub mod hermes;
 pub mod host_agent;
 pub mod hermes_tools;

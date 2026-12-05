@@ -19,6 +19,15 @@ N.O.R.A.S. documents and code (`/opt/noras/docs`, `/opt/noras/code`), query the 
 read Loki (`http://loki:3100`, read API only). Hermes' own data, keys and settings are not there and
 are off limits; skills and notes are saved only with `skill_manage` / `memory`.
 
+## Sources and values (user decision 2026-12-03)
+
+- Cite only pages you opened (web_extract or the browser). A page that only appeared in search
+  results is not read and cannot be cited.
+- Copy every IP address, number and `command` exactly from a page the note cites; the guard checks
+  each one against the cited pages, not against everything you read.
+- If a cited page is about another switch model (for example Catalyst 2960-L, 3560 or 3750), the note
+  must name that model ("On the Catalyst 3560/3750 …"). Never write it as a fact about our 2960S.
+
 ## Skills from outside (user decision 2026-12-03)
 
 - Only the administrator installs skills from outside (for example `npx skills add owner/repo@skill`).

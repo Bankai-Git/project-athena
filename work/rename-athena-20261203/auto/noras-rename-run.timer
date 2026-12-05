@@ -1,0 +1,10 @@
+[Unit]
+Description=NORAS rename, one-shot (starts the gate at 18:00; it waits for learning to end)
+
+[Timer]
+OnCalendar=2026-12-03 18:00:00
+Persistent=false
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
